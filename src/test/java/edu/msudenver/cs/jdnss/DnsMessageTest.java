@@ -135,6 +135,45 @@ public class DnsMessageTest {
     }
 
     @Test
+    public void decompressesNameInsideSrvRdataAndKeepsPriorityWeightPort() throws Exception {
+        WireBytes w = new WireBytes().header(1, RESPONSE_FLAGS, 1, 1, 0, 0);
+        int questionName = w.size();
+        w.name("_sip._tcp.example.com").u16(33).u16(CLASS_IN);
+        byte[] rdata = new WireBytes().u16(10).u16(60).u16(5060)
+                .labels("sip").pointer(questionName + 10).toByteArray();
+        w.pointer(questionName).u16(33).u16(CLASS_IN).u32(60).u16(rdata.length).bytes(rdata);
+
+        DnsMessage.WireRecord rr = DnsMessage.parse(w.toByteArray()).answers().get(0);
+
+        byte[] expected = new WireBytes().u16(10).u16(60).u16(5060)
+                .name("sip.example.com").toByteArray();
+        Assert.assertArrayEquals(expected, rr.rdata());
+    }
+
+    @Test
+    public void decompressesBothNamesInsideMinfoRdata() throws Exception {
+        WireBytes w = new WireBytes().header(1, RESPONSE_FLAGS, 1, 1, 0, 0);
+        int questionName = w.size();
+        w.name("example.com").u16(14).u16(CLASS_IN);
+        byte[] rdata = new WireBytes().labels("admin").pointer(questionName)
+                .labels("errors").pointer(questionName).toByteArray();
+        w.pointer(questionName).u16(14).u16(CLASS_IN).u32(60).u16(rdata.length).bytes(rdata);
+
+        DnsMessage.WireRecord rr = DnsMessage.parse(w.toByteArray()).answers().get(0);
+
+        byte[] expected = new WireBytes().name("admin.example.com").name("errors.example.com")
+                .toByteArray();
+        Assert.assertArrayEquals(expected, rr.rdata());
+    }
+
+    @Test(expected = MalformedMessageException.class)
+    public void rejectsEmptyRdataWhereANameIsRequired() throws Exception {
+        DnsMessage.parse(new WireBytes().header(1, RESPONSE_FLAGS, 0, 1, 0, 0)
+                .name("example.com").u16(TYPE_CNAME).u16(CLASS_IN).u32(60).u16(0)
+                .toByteArray());
+    }
+
+    @Test
     public void leavesUnknownTypeRdataUntouched() throws Exception {
         // A pointer-looking byte pair inside TXT must not be treated as compression.
         byte[] rdata = {2, (byte) 0xc0, 0x0c};

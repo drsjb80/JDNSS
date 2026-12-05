@@ -9,6 +9,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
@@ -90,6 +91,53 @@ public class UDPTest {
         Assert.assertTrue(udp.receiveCalls >= 2);
         Assert.assertEquals(1, udp.submittedTasks);
         Assert.assertTrue(udp.exited);
+    }
+
+    // timeout only turns a hang into a failure; the code under test has none
+    @Test(timeout = 5000)
+    public void waitForCompletionReturnsWhenTaskFinishesOnAnotherThread() throws Exception {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        CountDownLatch waiterStarted = new CountDownLatch(1);
+        UDP udp = new UDP();
+
+        Thread waiter = new Thread(() -> {
+            waiterStarted.countDown();
+            udp.waitForCompletion(future);
+        });
+        waiter.start();
+        waiterStarted.await();
+
+        future.complete(null);
+        waiter.join();
+
+        Assert.assertFalse(waiter.isAlive());
+    }
+
+    // timeout only turns a hang into a failure; the code under test has none
+    @Test(timeout = 5000)
+    public void waitForCompletionDoesNotThrowWhenTaskFailed() {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        future.completeExceptionally(new IllegalStateException("task failed"));
+
+        new UDP().waitForCompletion(future);
+    }
+
+    // timeout only turns a hang into a failure; the code under test has none
+    @Test(timeout = 5000)
+    public void waitForCompletionKeepsInterruptStatus() throws Exception {
+        CompletableFuture<Void> neverDone = new CompletableFuture<>();
+        boolean[] stillInterrupted = new boolean[1];
+        UDP udp = new UDP();
+
+        Thread waiter = new Thread(() -> {
+            Thread.currentThread().interrupt();
+            udp.waitForCompletion(neverDone);
+            stillInterrupted[0] = Thread.currentThread().isInterrupted();
+        });
+        waiter.start();
+        waiter.join();
+
+        Assert.assertTrue(stillInterrupted[0]);
     }
 
     private static void setJargField(final String fieldName, final Object value) throws Exception {

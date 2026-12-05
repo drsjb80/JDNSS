@@ -4,6 +4,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.net.*;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -57,13 +58,18 @@ class UDP extends Thread
         );
     }
 
+    /**
+     * Blocks until the task finishes.  get() waits without polling, unlike
+     * the earlier sleep loop.  An interrupt stops the wait and is passed
+     * on by restoring the thread's interrupt flag rather than discarding it.
+     */
     void waitForCompletion(final Future<?> future) {
-        while (!future.isDone()) {
-            try {
-                sleep(100);
-
-            } catch (InterruptedException IE) {
-            }
+        try {
+            future.get();
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException ee) {
+            logger.catching(ee);
         }
     }
 

@@ -50,19 +50,33 @@ class OPTRR {
         parseOptions(bytes, location);
     }
 
+    /**
+     * @throws IllegalArgumentException if an option runs past the end of
+     *         the OPT record (the caller answers FORMERR)
+     */
     private void parseOptions(final byte[] bytes, int location) {
         int total_length = location + rdLength;
+        if (total_length > bytes.length) {
+            throw new IllegalArgumentException("OPT RDATA runs past the record");
+        }
         while (location < total_length) {
-            location = parseOption(bytes, location);
+            location = parseOption(bytes, location, total_length);
         }
     }
 
-    private int parseOption(final byte[] bytes, int location) {
+    private int parseOption(final byte[] bytes, int location, final int end) {
+        if (location + 4 > end) {
+            throw new IllegalArgumentException("EDNS option header runs past the OPT record");
+        }
         optionCode = Utils.addThem(bytes[location++], bytes[location++]);
         logger.trace(optionCode);
 
         optionLength = Utils.addThem(bytes[location++], bytes[location++]);
         logger.trace(optionLength);
+        if (location + optionLength > end) {
+            throw new IllegalArgumentException("EDNS option " + optionCode
+                    + " runs past the OPT record");
+        }
 
         // https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-11
 
@@ -98,8 +112,7 @@ class OPTRR {
         extendedrcode = bytes[location++];
         logger.trace(extendedrcode);
 
-        version = bytes[location++];
-        assert version == 0;
+        version = bytes[location++]; // checked by isBadVersion, not asserted: it comes from the network
 
         flags = Utils.addThem(bytes[location++], bytes[location++]);
 
@@ -131,11 +144,21 @@ class OPTRR {
     }
 
     /**
+     * RFC 6891 section 6.1.3: we speak EDNS version 0 only, and must answer
+     * a higher version with BADVERS.
+     */
+    boolean isBadVersion() {
+        return version != 0;
+    }
+
+    /**
      * The OPT record for our reply.  It is built fresh rather than copied
      * from the request: flags we don't know must be zero in a reply (RFC
      * 6891 section 6.1.4), options we don't know are ignored rather than
      * echoed (section 6.1.2), and the UDP size is ours, not the client's.
-     * The DO bit is copied back, as RFC 3225 requires.
+     * The DO bit is copied back, as RFC 3225 requires.  For a request with
+     * the wrong EDNS version, the extended RCODE says BADVERS: 16 is 1 in
+     * these upper bits with 0 in the header.
      */
     byte[] getBytes() {
         byte[] options = new byte[0];
@@ -148,7 +171,7 @@ class OPTRR {
         byte[] a = {(byte) ROOT_LABEL};
         a = Utils.combine(a, Utils.getTwoBytes(OPT_TYPE_CODE, 2));
         a = Utils.combine(a, Utils.getTwoBytes(OUR_UDP_PAYLOAD, 2));
-        a = Utils.combine(a, (byte) 0); // extended RCODE
+        a = Utils.combine(a, (byte) (isBadVersion() ? 1 : 0)); // extended RCODE
         a = Utils.combine(a, (byte) 0); // EDNS version
         a = Utils.combine(a, Utils.getTwoBytes(DNSSEC ? DO_BIT : 0, 2));
         a = Utils.combine(a, Utils.getTwoBytes(options.length, 2));

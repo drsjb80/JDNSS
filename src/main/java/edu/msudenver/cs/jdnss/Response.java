@@ -75,21 +75,29 @@ class Response {
 
     Response(final Query query, final boolean UDP) {
         this.query = query;
-        this.header = new Header(query.getHeader());
+        // Echo only the questions Query could actually read: a malformed
+        // request may claim more than it holds.
+        this.header = new Header(query.getHeader(), query.getQueries().length);
         this.UDP = UDP;
 
         /*
-        Query marks its header FORMERR when the request is malformed (for
-        example, a COOKIE option of an impossible length).  That error is
-        the whole answer: no records, and no OPT record, since the one we
-        received is the thing we could not parse.
+        Query marks its header FORMERR or NOTIMP when it can't treat the
+        request as an ordinary query (for example, a COOKIE option of an
+        impossible length, or a NOTIFY).  That error is the whole answer: no
+        records, and no OPT record, since the request may not have had a
+        usable one.
         */
-        final boolean malformed =
-                ErrorCodes.FORMERROR.getCode() == query.getHeader().getRcode();
-        this.optRecord = malformed ? null : query.getOptrr();
+        final int requestError = query.getHeader().getRcode();
+        final boolean rejected = ErrorCodes.NOERROR.getCode() != requestError;
+        this.optRecord = rejected ? null : query.getOptrr();
 
-        if (malformed) {
+        if (ErrorCodes.NOTIMPL.getCode() == requestError) {
+            header.markNotImplemented();
+        } else if (rejected) {
             header.markFormatError();
+        } else if (optRecord != null && optRecord.isBadVersion()) {
+            // BADVERS: no records; our OPT record carries the error code.
+            logger.debug("Answering BADVERS to an EDNS version we don't support");
         } else {
             for (Queries q : query.getQueries()) {
                 if (!processQuery(q)) {

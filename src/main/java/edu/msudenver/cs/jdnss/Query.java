@@ -5,7 +5,7 @@ import lombok.ToString;
 import org.apache.logging.log4j.Logger;
 
 import java.io.UnsupportedEncodingException;
-import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 @ToString
@@ -50,23 +50,38 @@ class Queries {
 }
 
 @ToString
-class Query {
+// final: the constructor rejects packets that aren't queries by throwing, and a
+// subclass could otherwise capture a half-built instance (SpotBugs CT_CONSTRUCTOR_THROW).
+final class Query {
     private final Logger logger = JDNSS.logger;
 
     private static final int DNS_HEADER_LENGTH = 12;
     private static final int UNICAST_RESPONSE_MASK = 0xc000;
+    private static final int OPT_TYPE_CODE = 41;
+    private static final int OPCODE_QUERY = 0;
 
     @Getter private final Header header;
     @Getter private final byte[] buffer;
-    @Getter private Queries[] queries;
+    @Getter private Queries[] queries = new Queries[0];
     @Getter private OPTRR optrr;
 
     /**
      * creates a Query from a packet
+     *
+     * @throws IllegalArgumentException if the packet is not a query at all:
+     *         too short to hold a header, or a response (QR set).  These
+     *         get no reply; answering a response could start an endless
+     *         exchange between two servers.
      */
     Query(byte buffer[]) {
+        if (buffer.length < DNS_HEADER_LENGTH) {
+            throw new IllegalArgumentException("packet shorter than a DNS header");
+        }
         this.buffer = buffer;
         this.header = new Header(buffer);
+        if (header.isQR()) {
+            throw new IllegalArgumentException("packet is a response, not a query");
+        }
     }
 
     /**
@@ -74,6 +89,21 @@ class Query {
      */
     void parseQueries(String clientIPaddress) {
         logger.traceEntry();
+
+        // Problems found here are recorded in the header's RCODE (FORMERR,
+        // NOTIMP) or the OPT record (BADVERS) for the reply to report.
+        // Nothing is asserted: this is data from the network.
+
+        // DnsMessage checks every length and offset, so after this the
+        // names and records below can be read without running off the end.
+        DnsMessage message;
+        try {
+            message = DnsMessage.parse(buffer);
+        } catch (MalformedMessageException e) {
+            logger.debug("Malformed request: {}", e.getMessage());
+            header.markFormatError();
+            return;
+        }
 
         /*
         The question section is used to carry the "question" in most queries,
@@ -124,9 +154,22 @@ class Query {
         no COOKIE option had been included in the request.
         */
 
-        for (int i = 0; i < header.getNumAdditionals(); i++) {
-            parseAdditionalOptRecord(location, clientIPaddress);
+        // Only standard queries are supported; NOTIFY, UPDATE and the
+        // rest get NOTIMP, with their question echoed.
+        if (header.getOpcode() != OPCODE_QUERY) {
+            header.markNotImplemented();
+            return;
         }
+
+        // A query asks at least one question and carries no answer or
+        // authority records.
+        if (header.getNumQuestions() == 0 || !message.answers().isEmpty()
+                || !message.authorities().isEmpty()) {
+            header.markFormatError();
+            return;
+        }
+
+        parseAdditionalRecords(message.additionals(), clientIPaddress);
     }
 
     private int parseQuestion(final int location, final int questionIndex) {
@@ -143,15 +186,38 @@ class Query {
         return currentLocation;
     }
 
-    private void parseAdditionalOptRecord(final int location, final String clientIPaddress) {
+    /**
+     * Finds the OPT record (EDNS, RFC 6891) among the additional records.
+     * Other additional records, such as a TSIG signature, are ignored: we
+     * can't check them, so we answer as if they weren't there.
+     */
+    private void parseAdditionalRecords(final List<DnsMessage.WireRecord> additionals,
+                                        final String clientIPaddress) {
         logger.traceEntry();
 
-        // When an OPT RR is included within any DNS message, it
-        // MUST be the only OPT RR in that message.
-        assert header.getNumAdditionals() == 1;
-        this.optrr = new OPTRR(Arrays.copyOfRange(buffer, location, buffer.length));
+        for (DnsMessage.WireRecord record : additionals) {
+            if (record.type() != OPT_TYPE_CODE) {
+                continue;
+            }
 
-        applyOptRecordEffects(clientIPaddress);
+            // When an OPT RR is included within any DNS message, it
+            // MUST be the only OPT RR in that message.  Its owner is
+            // always the root, the one-byte name 0.
+            if (optrr != null || record.name().length != 1) {
+                header.markFormatError();
+                return;
+            }
+
+            try {
+                this.optrr = new OPTRR(record.toBytes());
+            } catch (IllegalArgumentException e) {
+                logger.debug("Malformed OPT record: {}", e.getMessage());
+                header.markFormatError();
+                return;
+            }
+
+            applyOptRecordEffects(clientIPaddress);
+        }
     }
 
     private void applyOptRecordEffects(final String clientIPaddress) {

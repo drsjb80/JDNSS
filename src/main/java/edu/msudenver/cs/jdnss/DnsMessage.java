@@ -23,6 +23,7 @@ final class DnsMessage {
     private static final int RECORD_FIXED_LENGTH = 10;    // type, class, ttl, rdlength
     private static final int SOA_COUNTERS_LENGTH = 20;    // serial .. minimum
     private static final long MAX_TTL = 0x7fffffffL;
+    private static final int TYPE_OPT = 41;
 
     private static final int QR_BIT = 0x8000;
     private static final int OPCODE_SHIFT = 11;
@@ -220,7 +221,8 @@ final class DnsMessage {
         requireAvailable(message, rdataStart, rdlength, "RDATA");
 
         // RFC 2181 section 8: a TTL with the top bit set is treated as zero.
-        if (ttl > MAX_TTL) {
+        // Not for OPT, whose "TTL" holds the extended RCODE, version and flags.
+        if (ttl > MAX_TTL && type != TYPE_OPT) {
             ttl = 0;
         }
 

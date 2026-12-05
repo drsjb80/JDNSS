@@ -221,6 +221,21 @@ public class TCPThreadTest {
         }
     }
 
+    @Test
+    public void responsePacketsGetNoReplyAndTheConnectionIsClosed() throws Exception {
+        byte[] packet = buildTcpQueryPacket();
+        packet[4] |= (byte) 0x80; // QR, just after the two-byte length
+        Socket socket = mock(Socket.class);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(packet));
+        when(socket.getOutputStream()).thenReturn(out);
+
+        new TCPThread(socket).run();
+
+        Assert.assertEquals(0, out.size());
+        verify(socket).close();
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNonPositiveTimeout() {
         new TCPThread(mock(Socket.class), (query, address, udp) -> new byte[0], 0);

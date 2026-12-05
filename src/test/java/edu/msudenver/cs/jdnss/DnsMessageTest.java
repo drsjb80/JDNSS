@@ -304,4 +304,15 @@ public class DnsMessageTest {
                 .name("example.com").u16(TYPE_MX).u16(CLASS_IN).u32(60).u16(1).u8(0)
                 .toByteArray());
     }
+
+    @Test
+    public void optRecordTtlFieldIsKeptWhole() throws Exception {
+        // In an OPT record the "TTL" holds the extended RCODE, version and
+        // flags, so the RFC 2181 rule for real TTLs (top bit set means 0)
+        // must not touch it.
+        byte[] message = new WireBytes().header(1, 0, 0, 0, 0, 1)
+                .u8(0).u16(41).u16(1232).u32(0x80000000L).u16(0).toByteArray();
+
+        Assert.assertEquals(0x80000000L, DnsMessage.parse(message).additionals().get(0).ttl());
+    }
 }

@@ -49,64 +49,61 @@ public class HeaderTest {
         Assert.assertEquals(0, header.getNumAdditionals());
     }
 
-    @Test(expected = AssertionError.class)
+    /*
+    Header only reads the twelve bytes.  It used to assert that they looked
+    like an ordinary query, but they come from the network, and with
+    assertions on a failed assert threw inside the worker thread and the
+    client got no reply at all.  Query now decides what such requests get
+    (FORMERR, NOTIMP, or nothing for a response): see RequestValidationTest.
+    */
+
+    private static Header headerWith(final int flagsHigh, final int flagsLow,
+                                     final int questions, final int answers) {
+        byte[] one = {0, 1, // ID
+                (byte) flagsHigh, (byte) flagsLow, // Flags
+                0, (byte) questions, // Queries
+                0, (byte) answers,   // Answers
+                0, 0,       // Authorities
+                0, 0        // Additionals
+        };
+        return new Header(one);
+    }
+
+    @Test
     public void noQueries() {
-        byte[] one = {0, 1, // ID
-                0, 0,       // Flags
-                0, 0,       // Queries
-                0, 0,       // Answers
-                0, 0,       // Authorities
-                0, 0        // Additionals
-        };
-        new Header(one);
+        Assert.assertEquals(0, headerWith(0, 0, 0, 0).getNumQuestions());
     }
 
-    @Test(expected = AssertionError.class)
+    @Test
     public void sendAnswers() {
-        byte[] one = {0, 1, // ID
-                0, 0,       // Flags
-                0, 1,       // Queries
-                0, 1,       // Answers
-                0, 0,       // Authorities
-                0, 0        // Additionals
-        };
-        new Header(one);
+        Assert.assertEquals(1, headerWith(0, 0, 1, 1).getNumAnswers());
     }
 
-    @Test(expected = AssertionError.class)
+    @Test
     public void badAA() {
-        byte[] one = {0, 1, // ID
-                4, 0,      // Flags
-                0, 1,       // Queries
-                0, 0,       // Answers
-                0, 0,       // Authorities
-                0, 0        // Additionals
-        };
-        new Header(one);
+        Assert.assertTrue(headerWith(4, 0, 1, 0).isAA());
     }
 
-    @Test(expected = AssertionError.class)
+    @Test
     public void badTC() {
-        byte[] one = {0, 1, // ID
-                2, 0,      // Flags
-                0, 1,       // Queries
-                0, 0,       // Answers
-                0, 0,       // Authorities
-                0, 0        // Additionals
-        };
-        new Header(one);
+        Assert.assertTrue(headerWith(2, 0, 1, 0).isTC());
     }
 
-    @Test(expected = AssertionError.class)
+    @Test
     public void badRA() {
-        byte[] one = {0, 1, // ID
-                0, (byte) 128,      // Flags
-                0, 1,       // Queries
-                0, 0,       // Answers
-                0, 0,       // Authorities
-                0, 0        // Additionals
-        };
-        new Header(one);
+        Assert.assertTrue(headerWith(0, 128, 1, 0).isRA());
+    }
+
+    @Test
+    public void rcodeFromTheClientIsIgnored() {
+        // The RCODE field is where Query records FORMERR or NOTIMP for the
+        // reply, so a client must not be able to set it.
+        Assert.assertEquals(0, headerWith(0, 1, 1, 0).getRcode());
+    }
+
+    @Test
+    public void opcodeIsRead() {
+        Assert.assertEquals(4, headerWith(4 << 3, 0, 1, 0).getOpcode()); // NOTIFY
     }
 
     @Test

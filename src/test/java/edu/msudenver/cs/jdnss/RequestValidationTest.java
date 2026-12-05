@@ -1,0 +1,227 @@
+package edu.msudenver.cs.jdnss;
+
+import org.junit.After;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * What the authoritative server does with requests that aren't ordinary
+ * queries.  Each should get the reply the RFCs call for, or deliberately
+ * none, never an exception that silently loses the reply.
+ *
+ * Every reply is parsed back with DnsMessage, so a reply that is itself
+ * malformed fails the test too.
+ */
+public class RequestValidationTest {
+    private static final String ZONE = "test.com";
+    private static final int TYPE_A = 1;
+    private static final int TYPE_OPT = 41;
+    private static final int TYPE_TSIG = 250;
+    private static final int CLASS_IN = 1;
+
+    private static final int NOERROR = 0;
+    private static final int FORMERR = 1;
+    private static final int NOTIMP = 4;
+
+    private static final int RD = 0x0100;
+    private static final int QR = 0x8000;
+    private static final int OPCODE_NOTIFY = 4 << 11;
+
+    private Map<String, Zone> originalZones;
+
+    @Before
+    public void setUp() throws Exception {
+        Map<String, Zone> live = bindZones();
+        originalZones = new HashMap<>(live);
+        live.clear();
+        BindZone zone = new BindZone(ZONE);
+        zone.add(ZONE, new SOARR(ZONE, "ns1.test.com", "hostmaster.test.com",
+                1, 7200, 3600, 1209600, 3600, 3600));
+        zone.add(ZONE, new ARR(ZONE, 3600, "192.168.1.2"));
+        live.put(ZONE, zone);
+    }
+
+    @After
+    public void tearDown() throws Exception {
+        Map<String, Zone> live = bindZones();
+        live.clear();
+        live.putAll(originalZones);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Zone> bindZones() throws Exception {
+        Field field = JDNSS.class.getDeclaredField("bindZones");
+        field.setAccessible(true);
+        return (Map<String, Zone>) field.get(null);
+    }
+
+    // ---- building requests ----
+
+    /** A header and one question for test.com A, followed by {@code additionals}. */
+    private static WireBytes request(final int flags, final int additionalCount) {
+        return new WireBytes().header(0x4242, flags, 1, 0, 0, additionalCount)
+                .name(ZONE).u16(TYPE_A).u16(CLASS_IN);
+    }
+
+    /** An OPT record: version, then the given RDATA (EDNS options). */
+    private static byte[] opt(final int version, final byte[] options) {
+        return new WireBytes().u8(0).u16(TYPE_OPT).u16(1232).u8(0).u8(version).u16(0)
+                .u16(options.length).bytes(options).toByteArray();
+    }
+
+    private static DnsMessage reply(final byte[] request) throws MalformedMessageException {
+        Query query = new Query(request);
+        query.parseQueries("/127.0.0.1");
+        return DnsMessage.parse(new AuthoritativeQueryHandler().handle(query, null, true));
+    }
+
+    private static DnsMessage.WireRecord optIn(final DnsMessage reply) {
+        for (DnsMessage.WireRecord record : reply.additionals()) {
+            if (record.type() == TYPE_OPT) {
+                return record;
+            }
+        }
+        return null;
+    }
+
+    // ---- not queries at all: no reply ----
+
+    @Test
+    public void somethingShorterThanAHeaderIsNotAQuery() {
+        Assert.assertThrows(IllegalArgumentException.class, () -> new Query(new byte[11]));
+    }
+
+    @Test
+    public void aResponseIsNotAQuery() {
+        // Answering responses could start an endless exchange between two
+        // servers, so a packet with QR set is dropped.
+        byte[] response = request(QR | RD, 0).toByteArray();
+
+        Assert.assertThrows(IllegalArgumentException.class, () -> new Query(response));
+    }
+
+    // ---- answered normally ----
+
+    @Test
+    public void anOrdinaryQueryIsAnswered() throws Exception {
+        DnsMessage reply = reply(request(RD, 0).toByteArray());
+
+        Assert.assertEquals(NOERROR, reply.rcode());
+        Assert.assertEquals(1, reply.answers().size());
+    }
+
+    @Test
+    public void rcodeBitsInAQueryAreIgnored() throws Exception {
+        // A query's RCODE means nothing; a client setting it to 1 must not
+        // be able to make us answer FORMERR.
+        DnsMessage reply = reply(request(RD | FORMERR, 0).toByteArray());
+
+        Assert.assertEquals(NOERROR, reply.rcode());
+        Assert.assertEquals(1, reply.answers().size());
+    }
+
+    @Test
+    public void anAdditionalRecordWeDontSupportIsIgnored() throws Exception {
+        // A TSIG-signed query: we can't check the signature, so we answer
+        // as if it weren't there.
+        byte[] tsig = new WireBytes().name("key.test.com").u16(TYPE_TSIG).u16(255).u32(0)
+                .u16(2).u16(0).toByteArray();
+        DnsMessage reply = reply(request(RD, 2).bytes(opt(0, new byte[0])).bytes(tsig).toByteArray());
+
+        Assert.assertEquals(NOERROR, reply.rcode());
+        Assert.assertEquals(1, reply.answers().size());
+        Assert.assertNotNull(optIn(reply));
+    }
+
+    // ---- NOTIMP ----
+
+    @Test
+    public void notifyGetsNotImplemented() throws Exception {
+        DnsMessage reply = reply(request(OPCODE_NOTIFY, 0).toByteArray());
+
+        Assert.assertEquals(NOTIMP, reply.rcode());
+        Assert.assertEquals(4, reply.opcode());
+        Assert.assertEquals(1, reply.questions().size());
+        Assert.assertTrue(reply.answers().isEmpty());
+    }
+
+    // ---- FORMERR ----
+
+    @Test
+    public void aQueryWithNoQuestionGetsFormerr() throws Exception {
+        DnsMessage reply = reply(new WireBytes().header(0x4242, RD, 0, 0, 0, 0).toByteArray());
+
+        Assert.assertEquals(FORMERR, reply.rcode());
+        Assert.assertTrue(reply.questions().isEmpty());
+    }
+
+    @Test
+    public void aQueryWithAnAnswerSectionGetsFormerr() throws Exception {
+        byte[] request = new WireBytes().header(0x4242, RD, 1, 1, 0, 0)
+                .name(ZONE).u16(TYPE_A).u16(CLASS_IN)
+                .name(ZONE).u16(TYPE_A).u16(CLASS_IN).u32(60).u16(4).u32(0x01020304)
+                .toByteArray();
+
+        Assert.assertEquals(FORMERR, reply(request).rcode());
+    }
+
+    @Test
+    public void aTruncatedQuestionGetsFormerrWithNoQuestionEchoed() throws Exception {
+        // The header promises a question that isn't all there.  The reply
+        // must not claim to echo one.
+        byte[] whole = request(RD, 0).toByteArray();
+        byte[] cut = java.util.Arrays.copyOf(whole, whole.length - 3);
+
+        DnsMessage reply = reply(cut);
+
+        Assert.assertEquals(FORMERR, reply.rcode());
+        Assert.assertTrue(reply.questions().isEmpty());
+    }
+
+    @Test
+    public void twoOptRecordsGetFormerr() throws Exception {
+        // RFC 6891 section 6.1.1: more than one OPT is a format error.
+        byte[] request = request(RD, 2).bytes(opt(0, new byte[0])).bytes(opt(0, new byte[0]))
+                .toByteArray();
+
+        Assert.assertEquals(FORMERR, reply(request).rcode());
+    }
+
+    @Test
+    public void anOptNotOwnedByTheRootGetsFormerr() throws Exception {
+        byte[] badOpt = new WireBytes().name("test.com").u16(TYPE_OPT).u16(1232).u32(0).u16(0)
+                .toByteArray();
+
+        Assert.assertEquals(FORMERR, reply(request(RD, 1).bytes(badOpt).toByteArray()).rcode());
+    }
+
+    @Test
+    public void anEdnsOptionRunningPastTheOptGetsFormerr() throws Exception {
+        // Option 100 claims 10 bytes, but the OPT's RDATA has room for only 2.
+        byte[] options = new WireBytes().u16(100).u16(10).u16(0xabcd).toByteArray();
+
+        Assert.assertEquals(FORMERR, reply(request(RD, 1).bytes(opt(0, options)).toByteArray())
+                .rcode());
+    }
+
+    // ---- BADVERS ----
+
+    @Test
+    public void ednsVersionOneGetsBadvers() throws Exception {
+        // RFC 6891 section 6.1.3: BADVERS (16) is extended RCODE 1 in the
+        // OPT record with 0 in the header, and our OPT says version 0.
+        DnsMessage reply = reply(request(RD, 1).bytes(opt(1, new byte[0])).toByteArray());
+
+        Assert.assertEquals(0, reply.rcode());
+        Assert.assertTrue(reply.answers().isEmpty());
+        DnsMessage.WireRecord opt = optIn(reply);
+        Assert.assertNotNull(opt);
+        Assert.assertEquals("extended RCODE", 1, opt.ttl() >>> 24);
+        Assert.assertEquals("version", 0, (opt.ttl() >>> 16) & 0xff);
+    }
+}

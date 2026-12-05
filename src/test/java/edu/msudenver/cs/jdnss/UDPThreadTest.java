@@ -89,6 +89,18 @@ public class UDPThreadTest {
         Assert.assertTrue(seenUdp[0]);
     }
 
+    @Test
+    public void responsePacketsGetNoReply() throws Exception {
+        DatagramSocket socket = mock(DatagramSocket.class);
+        byte[] packet = buildQueryPacket();
+        packet[2] |= (byte) 0x80; // QR: this is a response, not a query
+
+        new UDPThread(packet, socket, 5300, InetAddress.getLoopbackAddress()).run();
+
+        verify(socket, org.mockito.Mockito.never())
+                .send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
+    }
+
     private static byte[] buildQueryPacket() {
         return new byte[] {
                 (byte) 0x5f, (byte) 0x3e, (byte) 0x01, (byte) 0x20,

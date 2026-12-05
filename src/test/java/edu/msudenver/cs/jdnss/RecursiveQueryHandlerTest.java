@@ -467,4 +467,33 @@ public class RecursiveQueryHandlerTest {
             Thread.currentThread().interrupt();
         }
     }
+
+    @Test
+    public void ednsVersionOneGetsBadversWithoutAskingUpstream() throws Exception {
+        byte[] versionOne = new WireBytes().u8(0).u16(TYPE_OPT).u16(1232).u8(0).u8(1).u16(0)
+                .u16(0).toByteArray();
+        StubResolver resolver = new StubResolver(upstream(NOERROR, 1));
+        RecursiveQueryHandler handler = new RecursiveQueryHandler(LOOPBACK_ONLY, resolver, 10);
+
+        DnsMessage reply = DnsMessage.parse(handler.handle(
+                query(0x1111, RD, "www.example.com", TYPE_A, CLASS_IN, versionOne), ALLOWED, true));
+
+        Assert.assertEquals(0, reply.rcode());
+        DnsMessage.WireRecord opt = reply.additionals().get(reply.additionals().size() - 1);
+        Assert.assertEquals(TYPE_OPT, opt.type());
+        Assert.assertEquals("extended RCODE 1 = BADVERS", 1, opt.ttl() >>> 24);
+        Assert.assertEquals(0, resolver.calls.get());
+    }
+
+    @Test
+    public void notifyGetsNotImplemented() throws Exception {
+        StubResolver resolver = new StubResolver(upstream(NOERROR, 1));
+        RecursiveQueryHandler handler = new RecursiveQueryHandler(LOOPBACK_ONLY, resolver, 10);
+
+        DnsMessage reply = DnsMessage.parse(handler.handle(
+                query(0x1111, 4 << 11, "www.example.com", TYPE_A, CLASS_IN, null), ALLOWED, true));
+
+        Assert.assertEquals(4, reply.rcode()); // NOTIMP
+        Assert.assertEquals(0, resolver.calls.get());
+    }
 }

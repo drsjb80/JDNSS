@@ -305,7 +305,6 @@ expect_text "EDNS: version: 0"
 finish
 
 begin "EDNS version 1: BADVERS (RFC 6891 section 6.1.3)"
-known_bug "an assert on the version throws and the server never replies"
 ask "$AUTH_PORT" test.com A +edns=1
 expect_status BADVERS
 expect_text "EDNS: version: 0"
@@ -416,7 +415,6 @@ expect_status FORMERR
 finish
 
 begin "EDNS version 1: BADVERS"
-known_bug "the same assert as in JDNSS: no reply"
 ask "$RESOLVER_PORT" test.com A +edns=1
 expect_status BADVERS
 finish

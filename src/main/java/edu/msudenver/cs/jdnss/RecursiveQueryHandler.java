@@ -32,6 +32,9 @@ final class RecursiveQueryHandler implements QueryHandler {
     private static final int SERVFAIL = ErrorCodes.SERVFAIL.getCode();
     private static final int NOTIMP = ErrorCodes.NOTIMPL.getCode();
     private static final int REFUSED = ErrorCodes.REFUSED.getCode();
+    // An extended RCODE (RFC 6891): too big for the header, so ResolverReply
+    // puts its upper bits in the OPT record.
+    private static final int BADVERS = 16;
 
     private final ClientAllowList allowList;
     private final Resolver resolver;
@@ -79,6 +82,9 @@ final class RecursiveQueryHandler implements QueryHandler {
         }
         if (query.getHeader().getRcode() == FORMERR) {
             return FORMERR; // Query found a malformed EDNS option
+        }
+        if (query.getOptrr() != null && query.getOptrr().isBadVersion()) {
+            return BADVERS; // we speak EDNS version 0 only
         }
         if (request.questions().size() != 1) {
             return FORMERR;

@@ -80,7 +80,7 @@ final class ResolverReply {
         // was already a format error.
         List<DnsMessage.Question> questions = request.questions().size() == 1
                 ? request.questions() : Collections.emptyList();
-        byte[] opt = buildOpt(query);
+        byte[] opt = buildOpt(query, rcode);
         int additionalCount = additionals.size() + (opt == null ? 0 : 1);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -115,8 +115,12 @@ final class ResolverReply {
         return flags;
     }
 
-    /** Our OPT record, or null if the client did not use EDNS. */
-    private static byte[] buildOpt(final Query query) {
+    /**
+     * Our OPT record, or null if the client did not use EDNS.  Its
+     * extended-RCODE byte holds the bits of rcode above the header's four
+     * (so BADVERS, 16, is 1 here and 0 in the header).
+     */
+    private static byte[] buildOpt(final Query query, final int rcode) {
         OPTRR clientOpt = query.getOptrr();
         if (clientOpt == null) {
             return null;
@@ -127,7 +131,8 @@ final class ResolverReply {
         out.write(0);                                   // root name
         DnsMessage.writeU16(out, TYPE_OPT);
         DnsMessage.writeU16(out, EDNS_UDP_LIMIT);       // our UDP payload size
-        DnsMessage.writeU16(out, 0);                    // extended rcode, version 0
+        out.write((rcode >> 4) & 0xff);                 // extended rcode
+        out.write(0);                                   // EDNS version 0
         DnsMessage.writeU16(out, clientOpt.isDNSSEC() ? DO_BIT : 0);
         DnsMessage.writeU16(out, options.length);
         write(out, options);

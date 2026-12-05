@@ -117,6 +117,9 @@ final class TCPThread implements Runnable {
         } catch (SocketTimeoutException | EOFException e) {
             // Slow or vanished clients are routine, not server errors.
             logger.debug("Dropping TCP client {}: {}", socket.getInetAddress(), e.getMessage());
+        } catch (IllegalArgumentException e) {
+            // Not a query (too short, or a response): no reply, on purpose.
+            logger.debug("Ignoring message from {}: {}", socket.getInetAddress(), e.getMessage());
         } catch (IOException ioe) {
             logger.catching(ioe);
         }

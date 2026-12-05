@@ -66,7 +66,14 @@ class UDPThread implements Runnable
     {
         logger.traceEntry();
 
-        Query query = new Query (packet);
+        Query query;
+        try {
+            query = new Query (packet);
+        } catch (IllegalArgumentException e) {
+            // Not a query (too short, or a response): no reply, on purpose.
+            logger.debug("Ignoring packet from {}: {}", address, e.getMessage());
+            return;
+        }
         query.parseQueries(address.toString());
 
         byte b[] = handler.handle(query, address, true);

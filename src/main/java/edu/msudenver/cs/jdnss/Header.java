@@ -78,6 +78,10 @@ class Header {
         rcode = ErrorCodes.FORMERROR.getCode();
     }
 
+    void markNotImplemented() {
+        rcode = ErrorCodes.NOTIMPL.getCode();
+    }
+
     void markYxrrset() {
         rcode = ErrorCodes.YXRRSET.getCode();
     }
@@ -115,9 +119,9 @@ class Header {
         header[11] = Utils.getByte(numAdditionals, 1);
     }
 
+    // Checks our own reply before it is sent.  Never used on requests: they
+    // come from the network, and are validated by Query, not by asserts.
     private void checkValidity() {
-        assert opcode == 0;
-
         boolean good = false;
         for (ErrorCodes errorCode : ErrorCodes.values()) {
             if (rcode == errorCode.getCode()) {
@@ -144,36 +148,39 @@ class Header {
         numAuthorities = Utils.addThem(buffer[8], buffer[9]);
         numAdditionals = Utils.addThem(buffer[10], buffer[11]);
 
-        assert numQuestions > 0;
-        assert numAnswers == 0;
-        assert numAuthorities == 0;
-
+        // These come from the network, so nothing here is asserted: Query
+        // decides what to do with a request that isn't an ordinary query.
         int flags = Utils.addThem(buffer[2], buffer[3]);
 
         QR =      (flags & QR_BIT) != 0;
-        assert ! QR;
         opcode =  (flags & OPCODE_BITS) >> 11;
         AA =      (flags & AA_BIT) != 0;
-        assert ! AA;
         TC =      (flags & TC_BIT) != 0;
-        assert ! TC;
         RD =      (flags & RD_BIT) != 0;
         RA =      (flags & RA_BIT) != 0;
-        assert ! RA;
         AD =      (flags & AD_BIT) != 0;
         // can't assert because nslookup doesn't set this but dig does
         // so, we have to unset it
         AD = false;
         CD =      (flags & CD_BIT) != 0;
-        rcode =   flags & RCODE_BITS;
-
-        checkValidity();
+        // A query's RCODE has no meaning, and this field is where Query
+        // records problems it finds (FORMERR, NOTIMP), so start from
+        // NOERROR rather than trusting whatever the client sent.
+        rcode =   ErrorCodes.NOERROR.getCode();
     }
 
     Header(@NonNull final Header requestHeader) {
+        this(requestHeader, requestHeader.numQuestions);
+    }
+
+    /**
+     * @param numQuestions how many questions the reply echoes, which can
+     *                     be fewer than the request claimed if it was malformed
+     */
+    Header(@NonNull final Header requestHeader, final int numQuestions) {
         this.id = requestHeader.id;
         this.opcode = requestHeader.opcode;
-        this.numQuestions = requestHeader.numQuestions;
+        this.numQuestions = numQuestions;
 
         numAnswers = 0;
         numAuthorities = 0;

@@ -98,6 +98,33 @@ public class QueryTest
     }
 
     @Test
+    public void unknownQuestionTypeParsesAndIsEchoed() {
+        Query unknown = new Query(new WireBytes().header(1, 0x0100, 1, 0, 0, 0)
+                .name("example.com").u16(65).u16(1).toByteArray());
+
+        unknown.parseQueries("");
+
+        Queries question = unknown.getQueries()[0];
+        Assert.assertFalse(question.isKnownType());
+        Assert.assertNull(question.getType());
+        Assert.assertEquals(65, question.getTypeCode());
+        byte[] echoed = unknown.buildResponseQueries();
+        Assert.assertEquals(65, echoed[echoed.length - 3]);
+    }
+
+    @Test
+    public void knownQuestionTypeKeepsItsRRCode() {
+        Query known = new Query(new WireBytes().header(1, 0x0100, 1, 0, 0, 0)
+                .name("example.com").u16(28).u16(1).toByteArray());
+
+        known.parseQueries("");
+
+        Assert.assertTrue(known.getQueries()[0].isKnownType());
+        Assert.assertEquals(RRCode.AAAA, known.getQueries()[0].getType());
+        Assert.assertEquals(28, known.getQueries()[0].getTypeCode());
+    }
+
+    @Test
     public void getQueries() {
         Queries[] queries = query.getQueries();
         Assert.assertEquals(1, queries.length);

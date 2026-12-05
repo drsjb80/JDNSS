@@ -39,6 +39,7 @@ published releases.
 It was written to be both more portable and more secure.  It is
 currently intended for use as a "leaf" server as it does not do
 iterative or recursive lookups for clients, nor does it do any caching.
+For recursion, run the separate JDNSSResolver described below.
 It reads zone files listed on the command line.  The other command line
 arguments are as follows:
 
@@ -75,6 +76,39 @@ You should be able to run the following queries (from a different window):
 * dig @localhost test.com +cookie="0123456789abcdef"
 * dig @localhost www.test.com AAAA
 * dig @localhost www.test.com +noedns
+
+## Recursive resolver (JDNSSResolver)
+
+JDNSSResolver is a separate process that answers clients by forwarding their
+questions to upstream resolvers. Like NSD/Unbound or the PowerDNS
+Authoritative Server and Recursor, it is kept apart from the authoritative
+server: it never reads zone files, and JDNSS never recurses.
+
+> java -cp target/jdnss-3.2.1.jar edu.msudenver.cs.jdnss.JDNSSResolver --forwarders=9.9.9.9,149.112.112.112 --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
+
+> dig @127.0.0.1 -p 5300 example.com
+
+Argument            | Use
+--------            | ---
+--forwarders        | Required. Upstream resolvers as IP addresses, optionally with a port: 9.9.9.9 or 2620:fe::fe@53. Tried in order.
+--allow             | Clients allowed to use the resolver, as CIDR prefixes (default: 127.0.0.0/8,::1/128). Everyone else gets REFUSED.
+--IPaddresses       | Where to listen, UDP and TCP only (default: UDP@127.0.0.1@53,TCP@127.0.0.1@53).
+--maxConcurrent=#   | The most lookups in progress at once; more get SERVFAIL immediately (default: 100).
+--upstreamTimeout=# | Milliseconds to wait for each upstream server (default: 2000).
+--serverSecret      | DNS cookie secret, as for JDNSS.
+
+Lists can be comma separated or given by repeating the option.
+
+Security notes:
+
+* Do not set `--allow=0.0.0.0/0` on a public address: open resolvers are used
+  for DDoS amplification. The resolver logs a warning if you do.
+* Each upstream query uses a random ID and a fresh socket (random source
+  port), and replies are accepted only if their ID and question match.
+* ANY, AXFR and IXFR queries are refused, and so are queries without the
+  RD (recursion desired) bit, since there is no cache to answer from.
+* DNSSEC records are passed through for clients that ask (DO bit), but the
+  resolver does not validate them and never sets AD.
 
 ## DNS over HTTPS
 

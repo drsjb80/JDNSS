@@ -125,6 +125,33 @@ public class ResponseTest {
     }
 
     @Test
+    public void staleServerCookieStillGetsANormalAnswer() {
+        final Query cookieQuery = new Query(buildQueryWithCookie(0x7a01, 16));
+        cookieQuery.parseQueries("/192.0.2.1");
+
+        final byte[] result = new Response(cookieQuery, true).getBytes();
+        final int optOffset = result.length - (11 + 4 + 16);
+
+        Assert.assertEquals(ErrorCodes.NOERROR.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(0, unsignedByte(result[optOffset + 5])); // extended RCODE
+        Assert.assertEquals(1, readUInt16(result, 6));
+    }
+
+    @Test
+    public void malformedCookieGetsFormErrWithNoAnswer() {
+        // 12 bytes is between a client cookie (8) and the shortest
+        // client + server cookie (16): RFC 7873 section 5.2.2 says FORMERR.
+        final Query cookieQuery = new Query(buildQueryWithCookie(0x7a02, 12));
+        cookieQuery.parseQueries("/192.0.2.1");
+
+        final byte[] result = new Response(cookieQuery, true).getBytes();
+
+        Assert.assertEquals(ErrorCodes.FORMERROR.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(0, readUInt16(result, 6));
+        Assert.assertEquals(0, readUInt16(result, 8));
+    }
+
+    @Test
     public void ednsQueryIncludesOptRecordInResponseAdditionalCount() throws Exception {
         final Query ednsQuery = new Query(buildQueryWithOptPayload(0x6d11, ZONE_NAME,
                 RRCode.A, 1232));
@@ -348,6 +375,33 @@ public class ResponseTest {
         Assert.assertTrue(containsIpv4(result, 192, 168, 1, 12));
     }
 
+    // RFC 3597: a type we don't recognize (65 = HTTPS) has no records here.
+    @Test
+    public void unknownTypeForExistingNameIsNoData() {
+        final Query unknownType = new Query(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name(ZONE_NAME).u16(65).u16(1).toByteArray());
+        unknownType.parseQueries("");
+
+        final byte[] result = new Response(unknownType, true).getBytes();
+
+        Assert.assertEquals(0, unsignedByte(result[3]) & 0x0f);   // NOERROR
+        Assert.assertEquals(0, readUInt16(result, 6));            // no answers
+        Assert.assertEquals(1, readUInt16(result, 8));            // the SOA
+        Assert.assertEquals("question echoes type 65", 65, readUInt16(result, 12 + 10));
+    }
+
+    @Test
+    public void unknownTypeForMissingNameIsNxdomain() {
+        final Query unknownType = new Query(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name("nothere." + ZONE_NAME).u16(65).u16(1).toByteArray());
+        unknownType.parseQueries("");
+
+        final byte[] result = new Response(unknownType, true).getBytes();
+
+        Assert.assertEquals(3, unsignedByte(result[3]) & 0x0f);   // NXDOMAIN
+        Assert.assertEquals(1, readUInt16(result, 8));
+    }
+
     private static BindZone createTestZone() {
         return createZone(ZONE_NAME);
     }
@@ -517,6 +571,20 @@ public class ResponseTest {
         });
 
         return queryBytes;
+    }
+
+    /** An A query for test.com whose COOKIE option is cookieLength bytes of 0x11. */
+    private static byte[] buildQueryWithCookie(final int id, final int cookieLength) {
+        byte[] queryBytes = buildQuery(id, ZONE_NAME, RRCode.A);
+        queryBytes[11] = 0x01;
+        queryBytes = Utils.combine(queryBytes, new byte[] {
+                0x00, 0x00, 0x29, 0x04, (byte) 0xd0, 0x00, 0x00, 0x00, 0x00,
+                0x00, (byte) (4 + cookieLength),
+                0x00, 0x0a, 0x00, (byte) cookieLength
+        });
+        final byte[] cookie = new byte[cookieLength];
+        Arrays.fill(cookie, (byte) 0x11);
+        return Utils.combine(queryBytes, cookie);
     }
 
     @SuppressWarnings("unchecked")

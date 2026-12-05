@@ -52,6 +52,11 @@ enum RRCode {
         this.code = code;
     }
 
+    /** False for the entries that are only zone-file parser tokens. */
+    boolean hasCode() {
+        return code != 0;
+    }
+
     int getCode() {
         assert code != 0;
         return code;

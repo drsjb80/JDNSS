@@ -7,14 +7,15 @@ import org.junit.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,14 +99,131 @@ public class TCPThreadTest {
     }
 
     @Test
-    public void runHandlesIOException() throws Exception {
+    public void runWritesWhateverTheInjectedHandlerReturns() throws Exception {
+        Socket socket = mock(Socket.class);
+        ByteArrayOutputStream outputstream = new ByteArrayOutputStream();
+        when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(buildTcpQueryPacket()));
+        when(socket.getOutputStream()).thenReturn(outputstream);
+        when(socket.getInetAddress()).thenReturn(InetAddress.getLoopbackAddress());
+
+        byte[] marker = {9, 8, 7};
+        boolean[] seenUdp = {true};
+        QueryHandler stub = (query, client, udp) -> {
+            seenUdp[0] = udp;
+            return marker;
+        };
+
+        new TCPThread(socket, stub).run();
+
+        byte[] expected = {0, 3, 9, 8, 7}; // two-byte length prefix, then the marker
+        Assert.assertArrayEquals(expected, outputstream.toByteArray());
+        Assert.assertFalse("TCP responses are not size limited", seenUdp[0]);
+    }
+
+    @Test
+    public void runClosesTheSocketEvenWhenReadingFails() throws Exception {
         Socket socket = mock(Socket.class);
         when(socket.getInputStream()).thenThrow(new IOException("boom"));
 
         TCPThread tt = new TCPThread(socket);
         tt.run();
 
-        verify(socket, never()).close();
+        // Previously the socket leaked on any IOException.
+        verify(socket).close();
+    }
+
+    @Test
+    public void runClosesTheSocketWhenTheClientHangsUpEarly() throws Exception {
+        Socket socket = mock(Socket.class);
+        when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[] {0}));
+        when(socket.getOutputStream()).thenReturn(new ByteArrayOutputStream());
+
+        new TCPThread(socket).run();
+
+        verify(socket).close();
+    }
+
+    @Test
+    public void runSetsAReadTimeout() throws Exception {
+        Socket socket = mock(Socket.class);
+        when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(buildTcpQueryPacket()));
+        when(socket.getOutputStream()).thenReturn(new ByteArrayOutputStream());
+        when(socket.getInetAddress()).thenReturn(InetAddress.getLoopbackAddress());
+        QueryHandler stub = (query, client, udp) -> new byte[] {1};
+
+        new TCPThread(socket, stub, 5000).run();
+
+        org.mockito.ArgumentCaptor<Integer> timeouts = org.mockito.ArgumentCaptor.forClass(Integer.class);
+        verify(socket, org.mockito.Mockito.atLeastOnce()).setSoTimeout(timeouts.capture());
+        for (int timeout : timeouts.getAllValues()) {
+            Assert.assertTrue("timeout " + timeout, timeout > 0 && timeout <= 5000);
+        }
+    }
+
+    // Test-level timeouts only turn a hang into a failure.
+    @Test(timeout = 10000)
+    public void idleClientIsDisconnectedAfterTheReadTimeout() throws Exception {
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+             Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort())) {
+            Socket accepted = listener.accept();
+            long started = System.nanoTime();
+
+            new TCPThread(accepted, (query, address, udp) -> new byte[] {1}, 300).run();
+
+            long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
+            Assert.assertTrue("waited " + elapsedMillis + " ms", elapsedMillis >= 250 && elapsedMillis < 2000);
+            Assert.assertTrue(accepted.isClosed());
+            Assert.assertEquals("client sees the connection closed", -1, client.getInputStream().read());
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void clientDrippingBytesCannotStretchTheTimeout() throws Exception {
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+             Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort())) {
+            Socket accepted = listener.accept();
+            Thread dripper = new Thread(() -> {
+                try {
+                    OutputStream out = client.getOutputStream();
+                    out.write(new byte[] {0, 100}); // promise 100 bytes...
+                    for (int i = 0; i < 100; i++) {  // ...then send one every 100 ms
+                        out.write(0);
+                        out.flush();
+                        Thread.sleep(100);
+                    }
+                } catch (IOException | InterruptedException e) {
+                    // the server hung up on us: expected
+                }
+            });
+            dripper.start();
+            long started = System.nanoTime();
+
+            new TCPThread(accepted, (query, address, udp) -> new byte[] {1}, 500).run();
+
+            long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
+            Assert.assertTrue("waited " + elapsedMillis + " ms", elapsedMillis < 2000);
+            Assert.assertTrue(accepted.isClosed());
+            dripper.join();
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void answersOverRealSockets() throws Exception {
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+             Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort())) {
+            Socket accepted = listener.accept();
+            client.getOutputStream().write(buildTcpQueryPacket());
+
+            new TCPThread(accepted, (query, address, udp) -> new byte[] {7, 7}, 2000).run();
+
+            byte[] reply = client.getInputStream().readAllBytes();
+            Assert.assertArrayEquals(new byte[] {0, 2, 7, 7}, reply);
+        }
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNonPositiveTimeout() {
+        new TCPThread(mock(Socket.class), (query, address, udp) -> new byte[0], 0);
     }
 
     @SuppressWarnings("unchecked")

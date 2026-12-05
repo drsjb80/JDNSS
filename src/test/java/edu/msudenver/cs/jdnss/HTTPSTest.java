@@ -501,6 +501,66 @@ public class HTTPSTest {
         }
     }
 
+    @Test
+    public void postRequestUsesInjectedHandler() throws Exception {
+        byte[] marker = {5, 6, 7};
+        java.net.InetAddress[] seenClient = new java.net.InetAddress[1];
+        QueryHandler stub = (query, client, udp) -> {
+            seenClient[0] = client;
+            return marker;
+        };
+        HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false, stub);
+        HttpHandler handler = https.createHandler();
+
+        HttpExchange exchange = baseExchange("POST", new URI("/dns-query"),
+                new ByteArrayInputStream(buildQueryPacket()));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(exchange.getResponseBody()).thenReturn(out);
+
+        handler.handle(exchange);
+
+        verify(exchange).sendResponseHeaders(eq(200), anyLong());
+        Assert.assertArrayEquals(marker, out.toByteArray());
+        Assert.assertEquals("127.0.0.1", seenClient[0].getHostAddress());
+    }
+
+    @Test
+    public void serverCookieDoesNotDependOnTheClientsSourcePort() throws Exception {
+        // Each new HTTPS connection comes from a new ephemeral port; the
+        // cookie must identify the client, not the connection.
+        byte[][] serverCookies = new byte[2][];
+        int[] calls = {0};
+        QueryHandler recorder = (query, client, udp) -> {
+            serverCookies[calls[0]++] = query.getOptrr().getServerCookie();
+            return new byte[] {0};
+        };
+        HttpHandler handler = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false, recorder)
+                .createHandler();
+
+        for (int port : new int[] {40001, 40002}) {
+            HttpExchange exchange = baseExchange("POST", new URI("/dns-query"),
+                    new ByteArrayInputStream(buildQueryPacketWithCookie()));
+            when(exchange.getRemoteAddress()).thenReturn(new InetSocketAddress("127.0.0.1", port));
+            when(exchange.getResponseBody()).thenReturn(new ByteArrayOutputStream());
+            handler.handle(exchange);
+        }
+
+        Assert.assertEquals(2, calls[0]);
+        Assert.assertNotNull(serverCookies[0]);
+        Assert.assertArrayEquals(serverCookies[0], serverCookies[1]);
+    }
+
+    private static byte[] buildQueryPacketWithCookie() {
+        byte[] query = buildQueryPacket();
+        query[11] = 0x01; // one additional record: the OPT below
+        return Utils.combine(query, new byte[] {
+                0x00, 0x00, 0x29, 0x04, (byte) 0xd0, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x0c,                 // RDLENGTH 12
+                0x00, 0x0a, 0x00, 0x08,     // COOKIE option, client cookie only
+                1, 2, 3, 4, 5, 6, 7, 8
+        });
+    }
+
     private static HttpExchange baseExchange(final String method, final URI uri,
                                              final InputStream requestBody) {
         HttpExchange exchange = mock(HttpExchange.class);

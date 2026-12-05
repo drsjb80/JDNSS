@@ -3,10 +3,13 @@ package edu.msudenver.cs.jdnss;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.*;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 /**
  * This class is used by UDP and for extended for MC queries.
@@ -15,16 +18,48 @@ class UDP extends Thread
 {
     DatagramSocket dsocket;
     final Logger logger = JDNSS.logger;
+    private final QueryHandler handler;
+    private final Supplier<ExecutorService> poolFactory;
 
-    UDP() {} // needed for MC subclass
+    UDP() { // needed for MC subclass
+        this.handler = new AuthoritativeQueryHandler();
+        this.poolFactory = UDP::fixedSizePool;
+    }
 
     public UDP(String[] parts) {
+        this(parts, new AuthoritativeQueryHandler());
+    }
+
+    UDP(String[] parts, QueryHandler handler) {
+        this(parts, handler, UDP::fixedSizePool);
+    }
+
+    /**
+     * @param poolFactory makes the executor that runs one task per query;
+     *                    the resolver uses virtual threads
+     */
+    UDP(String[] parts, QueryHandler handler, Supplier<ExecutorService> poolFactory) {
+        this.handler = handler;
+        this.poolFactory = poolFactory;
+        NetworkBinding binding = NetworkBinding.fromParts(parts);
         try {
-            NetworkBinding binding = NetworkBinding.fromParts(parts);
             dsocket = new DatagramSocket(binding.getPort(), InetAddress.getByName(binding.getHost()));
         } catch (IOException ioe) {
-            logger.catching(ioe);
+            // Fail at startup with a clear message.  Logging and carrying on
+            // left a listener with no socket, which died on its first receive
+            // while the rest of the server ran as if all were well.
+            throw new UncheckedIOException("Cannot listen on UDP "
+                    + binding.getHost() + "@" + binding.getPort(), ioe);
         }
+    }
+
+    /**
+     * Stops the listener.  Closing the socket is the standard way to wake a
+     * thread blocked in receive(): the receive throws, run() sees the socket
+     * is closed, and returns.
+     */
+    void shutdown() {
+        dsocket.close();
     }
 
     int packetSize() {
@@ -32,6 +67,10 @@ class UDP extends Thread
     }
 
     ExecutorService createThreadPool() {
+        return poolFactory.get();
+    }
+
+    private static ExecutorService fixedSizePool() {
         int threadPoolSize = JDNSS.jargs.getThreads();
         return Executors.newFixedThreadPool(threadPoolSize);
     }
@@ -44,18 +83,23 @@ class UDP extends Thread
         return pool.submit(
                 new UDPThread(
                         Utils.trimByteArray(packet.getData(), packet.getLength()),
-                        dsocket, packet.getPort(), packet.getAddress()
+                        dsocket, packet.getPort(), packet.getAddress(), handler
                 )
         );
     }
 
+    /**
+     * Blocks until the task finishes.  get() waits without polling, unlike
+     * the earlier sleep loop.  An interrupt stops the wait and is passed
+     * on by restoring the thread's interrupt flag rather than discarding it.
+     */
     void waitForCompletion(final Future<?> future) {
-        while (!future.isDone()) {
-            try {
-                sleep(100);
-
-            } catch (InterruptedException IE) {
-            }
+        try {
+            future.get();
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException ee) {
+            logger.catching(ee);
         }
     }
 
@@ -93,6 +137,14 @@ class UDP extends Thread
             }
             catch (IOException ioe)
             {
+                // A closed socket fails every receive at once, so retrying
+                // would spin forever.  Stop instead, letting queries already
+                // in progress finish.
+                if (dsocket.isClosed()) {
+                    logger.info("UDP listener stopped: socket closed");
+                    pool.shutdown();
+                    return;
+                }
                 logger.catching(ioe);
                 continue;
             }

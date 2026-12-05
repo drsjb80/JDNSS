@@ -4,11 +4,13 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
@@ -90,6 +92,100 @@ public class UDPTest {
         Assert.assertTrue(udp.receiveCalls >= 2);
         Assert.assertEquals(1, udp.submittedTasks);
         Assert.assertTrue(udp.exited);
+    }
+
+    // timeout only turns a hang into a failure; the code under test has none
+    @Test(timeout = 5000)
+    public void waitForCompletionReturnsWhenTaskFinishesOnAnotherThread() throws Exception {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        CountDownLatch waiterStarted = new CountDownLatch(1);
+        UDP udp = new UDP();
+
+        Thread waiter = new Thread(() -> {
+            waiterStarted.countDown();
+            udp.waitForCompletion(future);
+        });
+        waiter.start();
+        waiterStarted.await();
+
+        future.complete(null);
+        waiter.join();
+
+        Assert.assertFalse(waiter.isAlive());
+    }
+
+    // timeout only turns a hang into a failure; the code under test has none
+    @Test(timeout = 5000)
+    public void waitForCompletionDoesNotThrowWhenTaskFailed() {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        future.completeExceptionally(new IllegalStateException("task failed"));
+
+        new UDP().waitForCompletion(future);
+    }
+
+    // timeout only turns a hang into a failure; the code under test has none
+    @Test(timeout = 5000)
+    public void waitForCompletionKeepsInterruptStatus() throws Exception {
+        CompletableFuture<Void> neverDone = new CompletableFuture<>();
+        boolean[] stillInterrupted = new boolean[1];
+        UDP udp = new UDP();
+
+        Thread waiter = new Thread(() -> {
+            Thread.currentThread().interrupt();
+            udp.waitForCompletion(neverDone);
+            stillInterrupted[0] = Thread.currentThread().isInterrupted();
+        });
+        waiter.start();
+        waiter.join();
+
+        Assert.assertTrue(stillInterrupted[0]);
+    }
+
+    private static String[] loopbackParts(final int port) {
+        return new String[] {"UDP", "127.0.0.1", Integer.toString(port)};
+    }
+
+    // timeout only turns a hang (the old busy loop) into a failure
+    @Test(timeout = 5000)
+    public void runReturnsInsteadOfSpinningOnceTheSocketIsClosed() throws Exception {
+        UDP udp = new UDP(loopbackParts(0));
+        udp.shutdown();
+
+        udp.run(); // before the fix: receive() failed instantly, forever
+
+        Assert.assertTrue(udp.dsocket.isClosed());
+    }
+
+    @Test(timeout = 5000)
+    public void shutdownWakesAListenerBlockedInReceive() throws Exception {
+        CountDownLatch receiving = new CountDownLatch(1);
+        UDP udp = new UDP(loopbackParts(0)) {
+            @Override
+            void receivePacket(final DatagramPacket packet) throws IOException {
+                receiving.countDown();
+                super.receivePacket(packet);
+            }
+        };
+        udp.start();
+        receiving.await(); // the listener is about to block in receive()
+
+        udp.shutdown();
+        udp.join();
+
+        Assert.assertFalse(udp.isAlive());
+    }
+
+    @Test
+    public void constructorFailsWhenThePortIsAlreadyTaken() throws Exception {
+        try (DatagramSocket taken = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
+            String[] parts = loopbackParts(taken.getLocalPort());
+
+            UncheckedIOException e = Assert.assertThrows(UncheckedIOException.class,
+                    () -> new UDP(parts));
+
+            Assert.assertTrue(e.getMessage(),
+                    e.getMessage().contains("127.0.0.1@" + taken.getLocalPort()));
+        }
     }
 
     private static void setJargField(final String fieldName, final Object value) throws Exception {

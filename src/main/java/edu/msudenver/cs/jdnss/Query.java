@@ -11,15 +11,41 @@ import java.util.Map;
 @ToString
 class Queries {
     @Getter private final String name;
+    /** The question's type, or null if JDNSS does not recognize it (see isKnownType). */
     @Getter private final RRCode type;
+    /** The type number as sent, kept even when it is not recognized. */
+    @Getter private final int typeCode;
     @Getter private final int qclass;
     @Getter private final boolean QU;
 
     Queries(final String name, final RRCode type, final int qclass, final boolean QU) {
+        this(name, type.getCode(), qclass, QU);
+    }
+
+    /**
+     * Clients may ask for any type, including ones newer than this server
+     * (such as HTTPS, 65).  An unrecognized type is kept as a number rather
+     * than rejected, so the query still gets an answer (RFC 3597).
+     */
+    Queries(final String name, final int typeCode, final int qclass, final boolean QU) {
         this.name = name;
-        this.type = type;
+        this.typeCode = typeCode;
+        this.type = recognizedType(typeCode);
         this.qclass = qclass;
         this.QU = QU;
+    }
+
+    boolean isKnownType() {
+        return type != null;
+    }
+
+    private static RRCode recognizedType(final int typeCode) {
+        for (RRCode rrCode : RRCode.values()) {
+            if (rrCode.hasCode() && rrCode.getCode() == typeCode) {
+                return rrCode;
+            }
+        }
+        return null;
     }
 }
 
@@ -112,8 +138,7 @@ class Query {
         int qclass = Utils.addThem(buffer[currentLocation++], buffer[currentLocation++]);
         boolean QU = (qclass & UNICAST_RESPONSE_MASK) == UNICAST_RESPONSE_MASK;
 
-        queries[questionIndex] = new Queries(StringAndNumber.getKey(),
-                RRCode.findCode(qtype), qclass, QU);
+        queries[questionIndex] = new Queries(StringAndNumber.getKey(), qtype, qclass, QU);
 
         return currentLocation;
     }
@@ -139,7 +164,7 @@ class Query {
 
         if(optrr.isCookie()) {
             try {
-                optrr.createServerCookie(clientIPaddress, header);
+                optrr.createServerCookie(clientIPaddress);
             } catch (UnsupportedEncodingException e) {
                 logger.error(e);
             }
@@ -150,7 +175,7 @@ class Query {
         byte[] questions = new byte[0];
         for(Queries query: this.getQueries()) {
             questions = Utils.combine(questions, DnsNameCodec.convertString(query.getName()));
-            questions = Utils.combine(questions, Utils.getTwoBytes(query.getType().getCode(), 2));
+            questions = Utils.combine(questions, Utils.getTwoBytes(query.getTypeCode(), 2));
             questions = Utils.combine(questions, Utils.getTwoBytes(query.getQclass(), 2));
         }
         return questions;

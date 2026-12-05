@@ -77,11 +77,24 @@ class Response {
         this.query = query;
         this.header = new Header(query.getHeader());
         this.UDP = UDP;
-        this.optRecord = query.getOptrr();
 
-        for (Queries q : query.getQueries()) {
-            if (!processQuery(q)) {
-                break;
+        /*
+        Query marks its header FORMERR when the request is malformed (for
+        example, a COOKIE option of an impossible length).  That error is
+        the whole answer: no records, and no OPT record, since the one we
+        received is the thing we could not parse.
+        */
+        final boolean malformed =
+                ErrorCodes.FORMERROR.getCode() == query.getHeader().getRcode();
+        this.optRecord = malformed ? null : query.getOptrr();
+
+        if (malformed) {
+            header.markFormatError();
+        } else {
+            for (Queries q : query.getQueries()) {
+                if (!processQuery(q)) {
+                    break;
+                }
             }
         }
 
@@ -94,6 +107,13 @@ class Response {
 
         if (!prepareQueryContext(name)) {
             return false;
+        }
+
+        if (!q.isKnownType()) {
+            answerUnknownType(q.getTypeCode(), name);
+            addAuthorities();
+            addAdditionals();
+            return true;
         }
 
         final ResolvedRecords resolvedRecords = resolveRecords(type, name);
@@ -157,6 +177,20 @@ class Response {
             header.incrementAdditionalCount();
         }
         header.build();
+    }
+
+    /*
+    RFC 3597: we can't hold records of a type we don't recognize, so the
+    answer is "no data" for a name that exists, or NXDOMAIN if it doesn't.
+    Either way the SOA goes in the authority section, as for any other
+    negative answer.
+    */
+    private void answerUnknownType(final int typeCode, final String name) {
+        logger.debug("No records of unrecognized type " + typeCode + " for " + name);
+        noResourceRecord();
+        if (!nameHasAnyRecords(name)) {
+            header.markNameError();
+        }
     }
 
     private void noResourceRecord() {

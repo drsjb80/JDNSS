@@ -125,25 +125,40 @@ class JDNSS {
 
     private static void start() {
         for (String IPAddress : jargs.IPaddresses) {
-            String[] parts = IPAddress.split("@");
-
-            switch(parts[0]) {
-                case "TCP": case "TLS": new TCP(parts).start(); break;
-                case "UDP": new UDP(parts).start(); break;
-                case "MC": new MC(parts).start(); break;
-                case "HTTPS": new HTTPS(parts); break;
-                default:
-                    logger.error("Invalid IP address specification");
-                    System.exit(-1);
-                    break;
+            try {
+                startListener(IPAddress.split("@"));
+            } catch (UncheckedIOException e) {
+                // Exit rather than run without a listener we were asked
+                // for.  Listeners already started would otherwise keep the
+                // JVM alive and hide the problem.
+                logger.fatal(e.getMessage(), e.getCause());
+                System.exit(1);
             }
         }
     }
 
+    private static void startListener(final String[] parts) {
+        switch(parts[0]) {
+            case "TCP": case "TLS": new TCP(parts).start(); break;
+            case "UDP": new UDP(parts).start(); break;
+            case "MC": new MC(parts).start(); break;
+            case "HTTPS": new HTTPS(parts); break;
+            default:
+                logger.error("Invalid IP address specification");
+                System.exit(-1);
+                break;
+        }
+    }
+
     private static void setLogLevel() {
+        applyLogLevel(jargs.logLevel);
+    }
+
+    /** Shared with JDNSSResolver, which has its own arguments. */
+    static void applyLogLevel(final JDNSSLogLevels logLevel) {
         Level level = Level.OFF;
 
-        switch (jargs.logLevel) {
+        switch (logLevel) {
             case FATAL: level = Level.FATAL; break;
             case ERROR: level = Level.ERROR; break;
             case WARN: level = Level.WARN; break;

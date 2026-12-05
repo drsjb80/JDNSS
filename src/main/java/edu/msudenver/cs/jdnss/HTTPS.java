@@ -28,11 +28,19 @@ public class HTTPS {
     private static final String DNS_MESSAGE_CONTENT_TYPE = "application/dns-message";
     private static final String JSON_CONTENT_TYPE = "application/dns-json; charset=utf-8";
 
+    private final QueryHandler handler;
+
     public HTTPS(@NotNull final String[] parts) {
         this(parts, true);
     }
 
     HTTPS(@NotNull final String[] parts, final boolean startServer) {
+        this(parts, startServer, new AuthoritativeQueryHandler());
+    }
+
+    HTTPS(@NotNull final String[] parts, final boolean startServer,
+          @NotNull final QueryHandler handler) {
+        this.handler = handler;
         if (!startServer) {
             return;
         }
@@ -131,7 +139,6 @@ public class HTTPS {
 
         private RenderedResponse postResponse(HttpExchange t) {
             Query q;
-            Response r;
             List<Byte> ar = new ArrayList<>();
 
             try (InputStream is = t.getRequestBody()) {
@@ -152,9 +159,9 @@ public class HTTPS {
 
             try {
                 q = new Query(post_query);
-                q.parseQueries(t.getRemoteAddress().toString());
-                r = new Response(q, true);
-                return new RenderedResponse(r.getBytes(), DNS_MESSAGE_CONTENT_TYPE);
+                q.parseQueries(cookieClientId(t));
+                byte[] answer = handler.handle(q, clientAddress(t), true);
+                return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {
                 logger.debug("Invalid DoH POST query: {}", e.getMessage());
                 return null;
@@ -182,9 +189,9 @@ public class HTTPS {
             try {
                 byte[] queryBytes = buildJsonQuery(params);
                 Query q = new Query(queryBytes);
-                q.parseQueries(t.getRemoteAddress().toString());
-                Response response = new Response(q, false);
-                String json = toJsonResponse(response.getBytes());
+                q.parseQueries(cookieClientId(t));
+                byte[] answer = handler.handle(q, clientAddress(t), false);
+                String json = toJsonResponse(answer);
                 return new RenderedResponse(json.getBytes(StandardCharsets.UTF_8), JSON_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {
                 logger.debug("Invalid DoH JSON query: {}", e.getMessage());
@@ -199,9 +206,9 @@ public class HTTPS {
             try {
                 byte[] decoded = decodeDnsQuery(encodedQuery);
                 Query q = new Query(decoded);
-                q.parseQueries(t.getRemoteAddress().toString());
-                Response r = new Response(q, true);
-                return new RenderedResponse(r.getBytes(), DNS_MESSAGE_CONTENT_TYPE);
+                q.parseQueries(cookieClientId(t));
+                byte[] answer = handler.handle(q, clientAddress(t), true);
+                return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {
                 logger.debug("Invalid DoH binary query: {}", e.getMessage());
                 return null;
@@ -209,6 +216,18 @@ public class HTTPS {
                 logger.catching(e);
                 return null;
             }
+        }
+
+        private InetAddress clientAddress(final HttpExchange t) {
+            return t.getRemoteAddress().getAddress();
+        }
+
+        // DNS cookies are tied to the client's IP address only, the same
+        // string UDP and TCP use.  The whole socket address would include
+        // the ephemeral source port, so every new HTTPS connection would
+        // get a different cookie.
+        private String cookieClientId(final HttpExchange t) {
+            return clientAddress(t).toString();
         }
 
         private byte[] decodeDnsQuery(final String encodedQuery) {

@@ -132,4 +132,43 @@ public class WireNamesTest {
         byte[] wire = {3, 'a', '.', 'b', 2, '\\', 7, 0};
         Assert.assertEquals("a\\.b.\\\\\\007", WireNames.toText(wire));
     }
+
+    private static byte[] n(final String dotted) {
+        return WireBytes.name(dotted, true);
+    }
+
+    @Test
+    public void aNameIsAtOrBelowItselfItsParentsAndTheRoot() {
+        Assert.assertTrue(WireNames.isAtOrBelow(n("www.example.com"), n("example.com")));
+        Assert.assertTrue(WireNames.isAtOrBelow(n("www.example.com"), n("com")));
+        Assert.assertTrue(WireNames.isAtOrBelow(n("www.example.com"), n(".")));
+        Assert.assertTrue(WireNames.isAtOrBelow(n("example.com"), n("example.com")));
+        Assert.assertTrue(WireNames.isAtOrBelow(n("."), n(".")));
+        Assert.assertTrue(WireNames.isAtOrBelow(n("WWW.EXAMPLE.com"), n("Example.COM")));
+    }
+
+    @Test
+    public void aNameIsNotBelowItsChildrenOrSiblings() {
+        Assert.assertFalse(WireNames.isAtOrBelow(n("example.com"), n("www.example.com")));
+        Assert.assertFalse(WireNames.isAtOrBelow(n("example.org"), n("example.com")));
+        Assert.assertFalse(WireNames.isAtOrBelow(n("."), n("com")));
+    }
+
+    @Test
+    public void matchesOnlyWholeLabels() {
+        // "badexample.com" ends with the text "example.com" but is not in that zone
+        Assert.assertFalse(WireNames.isAtOrBelow(n("badexample.com"), n("example.com")));
+        // One label, "x\003com", directly under the root.  Its bytes end in
+        // 3 'c' 'o' 'm' 0, exactly the wire form of "com", but not on a label
+        // boundary, so it is not in the zone "com".
+        byte[] tricky = {5, 'x', 3, 'c', 'o', 'm', 0};
+        Assert.assertFalse(WireNames.isAtOrBelow(tricky, n("com")));
+    }
+
+    @Test
+    public void countsLabels() {
+        Assert.assertEquals(0, WireNames.labelCount(n(".")));
+        Assert.assertEquals(2, WireNames.labelCount(n("example.com")));
+        Assert.assertEquals(3, WireNames.labelCount(n("www.example.com")));
+    }
 }

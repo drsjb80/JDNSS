@@ -139,7 +139,7 @@ class JDNSS {
 
     private static void startListener(final String[] parts) {
         switch(parts[0]) {
-            case "TCP": case "TLS": new TCP(parts).start(); break;
+            case "TCP": case "TLS": TCP.listen(parts).start(); break;
             case "UDP": new UDP(parts).start(); break;
             case "MC": new MC(parts).start(); break;
             case "HTTPS": new HTTPS(parts); break;

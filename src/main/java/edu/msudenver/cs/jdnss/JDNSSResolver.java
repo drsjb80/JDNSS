@@ -70,29 +70,29 @@ final class JDNSSResolver {
         return new RecursiveQueryHandler(settings.allowList(), forwarder, settings.maxConcurrent());
     }
 
-    // Exit rather than run without a listener we were asked for: listeners
-    // already started would otherwise keep the JVM alive and hide the problem.
-    private static void startUdpOrExit(final String[] parts, final QueryHandler handler) {
-        try {
-            new UDP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
-        } catch (UncheckedIOException e) {
-            logger.fatal(e.getMessage(), e.getCause());
-            System.exit(1);
-        }
-    }
-
     private static void start(final ResolverSettings settings) {
         RecursiveQueryHandler handler = buildHandler(settings);
 
         for (String listener : settings.listeners()) {
             String[] parts = listener.split("@");
-            logger.info("Resolver listening on {}", listener);
-
-            if ("UDP".equals(parts[0])) {
-                startUdpOrExit(parts, handler);
-            } else {
-                new TCP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
+            try {
+                startListener(parts, handler);
+                logger.info("Resolver listening on {}", listener);
+            } catch (UncheckedIOException e) {
+                // Exit rather than run without a listener we were asked
+                // for: listeners already started would otherwise keep the
+                // JVM alive and hide the problem.
+                logger.fatal(e.getMessage(), e.getCause());
+                System.exit(1);
             }
+        }
+    }
+
+    private static void startListener(final String[] parts, final QueryHandler handler) {
+        if ("UDP".equals(parts[0])) {
+            new UDP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
+        } else {
+            TCP.listen(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
         }
     }
 }

@@ -135,6 +135,18 @@ final class DnsMessage {
     }
 
     /**
+     * A response we put together ourselves, such as the iterative
+     * resolver's final answer, built from records it has already checked.
+     * It has no ID or question: ResolverReply takes those from the client's
+     * request.
+     */
+    static DnsMessage response(final int rcode, final List<WireRecord> answers,
+                               final List<WireRecord> authorities) {
+        return new DnsMessage(0, QR_BIT | (rcode & RCODE_MASK), new ArrayList<>(),
+                new ArrayList<>(answers), new ArrayList<>(authorities), new ArrayList<>());
+    }
+
+    /**
      * Parses a complete DNS message.  Bytes after the last record are
      * ignored, as some servers pad their replies.
      */

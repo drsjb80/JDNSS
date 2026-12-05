@@ -79,10 +79,15 @@ You should be able to run the following queries (from a different window):
 
 ## Recursive resolver (JDNSSResolver)
 
-JDNSSResolver is a separate process that answers clients by forwarding their
-questions to upstream resolvers. Like NSD/Unbound or the PowerDNS
-Authoritative Server and Recursor, it is kept apart from the authoritative
-server: it never reads zone files, and JDNSS never recurses.
+JDNSSResolver is a separate process that answers clients' questions. By
+default it finds answers itself, starting at the root servers and following
+referrals down to the servers authoritative for each name. Given
+`--forwarders`, it passes questions to those upstream resolvers instead. Like
+NSD/Unbound or the PowerDNS Authoritative Server and Recursor, it is kept
+apart from the authoritative server: it never reads zone files, and JDNSS
+never recurses.
+
+> java -cp target/jdnss-3.2.1.jar edu.msudenver.cs.jdnss.JDNSSResolver --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
 
 > java -cp target/jdnss-3.2.1.jar edu.msudenver.cs.jdnss.JDNSSResolver --forwarders=9.9.9.9,149.112.112.112 --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
 
@@ -90,7 +95,7 @@ server: it never reads zone files, and JDNSS never recurses.
 
 Argument            | Use
 --------            | ---
---forwarders        | Required. Upstream resolvers as IP addresses, optionally with a port: 9.9.9.9 or 2620:fe::fe@53. Tried in order.
+--forwarders        | Upstream resolvers as IP addresses, optionally with a port: 9.9.9.9 or 2620:fe::fe@53. Tried in order. Without this, the resolver starts at the root servers.
 --allow             | Clients allowed to use the resolver, as CIDR prefixes (default: 127.0.0.0/8,::1/128). Everyone else gets REFUSED.
 --IPaddresses       | Where to listen, UDP and TCP only (default: UDP@127.0.0.1@53,TCP@127.0.0.1@53).
 --maxConcurrent=#   | The most lookups in progress at once; more get SERVFAIL immediately (default: 100).
@@ -109,6 +114,15 @@ Security notes:
   RD (recursion desired) bit, since there is no cache to answer from.
 * DNSSEC records are passed through for clients that ask (DO bit), but the
   resolver does not validate them and never sets AD.
+* When resolving from the root, a server's word is taken only for names in
+  its own zone ("bailiwick"): referrals must lead down toward the name, glue
+  addresses are used only for name servers inside the referring zone, and
+  only authoritative (AA) replies count as answers.
+* One client question costs at most 32 upstream queries, follows at most 8
+  CNAMEs, and nests name-server lookups at most 4 deep, so a malicious zone
+  can't turn the resolver against other servers (NXNSAttack, CVE-2020-12662).
+* Iterative resolution uses IPv4 only for now, and there is no cache yet, so
+  every question starts again at the root.
 
 ## DNS over HTTPS
 

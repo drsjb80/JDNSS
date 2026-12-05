@@ -2,55 +2,44 @@ package edu.msudenver.cs.jdnss;
 
 import org.apache.logging.log4j.Logger;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.security.SecureRandom;
 import java.util.List;
 import java.util.function.IntSupplier;
 
 /**
  * Sends a client's question to configured upstream resolvers (such as
- * 9.9.9.9) and returns the first usable reply.
+ * 9.9.9.9) and returns the first usable reply.  UpstreamQuery does the
+ * sending and checks that each reply really answers our query.
  *
- * A reply is believed only if it is a response to exactly our query: our
- * random ID, and the same name, type and class in its question section.
- * With the random source port chosen by the transport, a forger has to
- * guess about 32 bits to get a fake answer accepted.
- *
- * Immutable; SecureRandom is thread safe, so one Forwarder serves all threads.
+ * Immutable, so one Forwarder serves all threads.
  */
 final class Forwarder implements Resolver {
     private static final Logger logger = JDNSS.logger;
 
     private static final int DEFAULT_PORT = 53;
-    private static final int EDNS_UDP_PAYLOAD = 1232; // DNS Flag Day 2020
-    private static final int TYPE_OPT = 41;
-    private static final int RD_BIT = 0x0100;
-    private static final int CD_BIT = 0x0010;
-    private static final int DO_BIT = 0x8000;
     private static final int RCODE_NOERROR = 0;
     private static final int RCODE_NXDOMAIN = 3;
 
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final List<InetSocketAddress> servers;
-    private final UpstreamTransport transport;
-    private final IntSupplier queryIds;
+    private final UpstreamQuery upstream;
 
     Forwarder(final List<InetSocketAddress> servers, final UpstreamTransport transport) {
-        this(servers, transport, () -> RANDOM.nextInt(0x10000));
+        this(servers, new UpstreamQuery(transport));
     }
 
     /** @param queryIds where query IDs come from; tests use a fixed value */
     Forwarder(final List<InetSocketAddress> servers, final UpstreamTransport transport,
               final IntSupplier queryIds) {
+        this(servers, new UpstreamQuery(transport, queryIds));
+    }
+
+    private Forwarder(final List<InetSocketAddress> servers, final UpstreamQuery upstream) {
         if (servers.isEmpty()) {
             throw new IllegalArgumentException("at least one forwarder is required");
         }
         this.servers = List.copyOf(servers);
-        this.transport = transport;
-        this.queryIds = queryIds;
+        this.upstream = upstream;
     }
 
     /**
@@ -95,7 +84,7 @@ final class Forwarder implements Resolver {
 
         for (InetSocketAddress server : servers) {
             try {
-                DnsMessage reply = askOneServer(server, question, dnssecOk, checkingDisabled);
+                DnsMessage reply = upstream.ask(server, question, true, dnssecOk, checkingDisabled);
                 if (isFinalAnswer(reply)) {
                     return reply;
                 }
@@ -109,79 +98,7 @@ final class Forwarder implements Resolver {
         throw new UpstreamFailureException("no forwarder answered " + name);
     }
 
-    private DnsMessage askOneServer(final InetSocketAddress server,
-                                    final DnsMessage.Question question,
-                                    final boolean dnssecOk, final boolean checkingDisabled)
-            throws IOException, MalformedMessageException {
-        int id = queryIds.getAsInt() & 0xffff;
-        byte[] query = buildQuery(id, question, dnssecOk, checkingDisabled);
-
-        byte[] reply = transport.exchangeUdp(query, server, bytes -> isReplyTo(bytes, id, question));
-        DnsMessage parsed = DnsMessage.parse(reply);
-
-        if (parsed.isTruncated()) {
-            byte[] tcpReply = transport.exchangeTcp(query, server);
-            if (!isReplyTo(tcpReply, id, question)) {
-                throw new MalformedMessageException("TCP reply does not match our query");
-            }
-            parsed = DnsMessage.parse(tcpReply);
-        }
-        return parsed;
-    }
-
     private static boolean isFinalAnswer(final DnsMessage reply) {
         return reply.rcode() == RCODE_NOERROR || reply.rcode() == RCODE_NXDOMAIN;
-    }
-
-    /** True only for a well-formed response to exactly the query we sent. */
-    static boolean isReplyTo(final byte[] bytes, final int id, final DnsMessage.Question question) {
-        DnsMessage reply;
-        try {
-            reply = DnsMessage.parse(bytes);
-        } catch (MalformedMessageException e) {
-            return false;
-        }
-
-        if (!reply.isResponse() || reply.id() != id || reply.opcode() != 0) {
-            return false;
-        }
-        if (reply.questions().size() != 1) {
-            return false;
-        }
-
-        DnsMessage.Question echoed = reply.questions().get(0);
-        return echoed.type() == question.type()
-                && echoed.qclass() == question.qclass()
-                && WireNames.equalsIgnoreCase(echoed.name(), question.name());
-    }
-
-    /** A standard query: header, our one question, and an EDNS OPT record. */
-    private static byte[] buildQuery(final int id, final DnsMessage.Question question,
-                                     final boolean dnssecOk, final boolean checkingDisabled) {
-        int flags = RD_BIT;
-        if (checkingDisabled) {
-            flags |= CD_BIT;
-        }
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        DnsMessage.writeU16(out, id);
-        DnsMessage.writeU16(out, flags);
-        DnsMessage.writeU16(out, 1); // questions
-        DnsMessage.writeU16(out, 0); // answers
-        DnsMessage.writeU16(out, 0); // authorities
-        DnsMessage.writeU16(out, 1); // additionals: the OPT record
-
-        byte[] questionBytes = question.toBytes();
-        out.write(questionBytes, 0, questionBytes.length);
-
-        // OPT pseudo-record (RFC 6891): root name, type, payload size in the
-        // class field, extended rcode/version/flags in the TTL field, no data.
-        out.write(0);
-        DnsMessage.writeU16(out, TYPE_OPT);
-        DnsMessage.writeU16(out, EDNS_UDP_PAYLOAD);
-        DnsMessage.writeU16(out, 0);
-        DnsMessage.writeU16(out, dnssecOk ? DO_BIT : 0);
-        DnsMessage.writeU16(out, 0);
-        return out.toByteArray();
     }
 }

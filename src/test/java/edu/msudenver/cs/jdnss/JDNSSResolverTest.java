@@ -42,4 +42,20 @@ public class JDNSSResolverTest {
         Assert.assertEquals(new Version().getVersion(),
                 captured.toString(StandardCharsets.UTF_8).trim());
     }
+
+    private static Resolver resolverFor(final String... commandLine) {
+        ResolverArgs args = new ResolverArgs();
+        new edu.msudenver.cs.jclo.JCLO(args).parse(commandLine);
+        return JDNSSResolver.buildResolver(ResolverSettings.from(args));
+    }
+
+    @Test
+    public void withoutForwardersTheResolverIteratesFromTheRoot() {
+        Assert.assertTrue(resolverFor() instanceof IterativeResolver);
+    }
+
+    @Test
+    public void withForwardersTheResolverForwards() {
+        Assert.assertTrue(resolverFor("--forwarders=9.9.9.9") instanceof Forwarder);
+    }
 }

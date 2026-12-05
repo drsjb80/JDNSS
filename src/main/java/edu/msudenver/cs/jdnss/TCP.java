@@ -4,6 +4,7 @@ import org.apache.logging.log4j.Logger;
 
 import javax.net.ssl.SSLServerSocketFactory;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -15,37 +16,48 @@ import java.util.function.Supplier;
 
 class TCP extends Thread {
     private final Logger logger = JDNSS.logger;
-    private final String type;
-    private final int backlog;
-    private final String address;
-    private final int port;
+    private final ServerSocket serverSocket;
     private final QueryHandler handler;
     private final Supplier<ExecutorService> poolFactory;
 
-    TCP(final String[] parts) {
-        this(parts, new AuthoritativeQueryHandler());
-    }
-
-    TCP(final String[] parts, final QueryHandler handler) {
-        this(parts, handler, TCP::fixedSizePool);
+    /**
+     * Binds the listening socket now, on the caller's thread, so a port
+     * that is taken or privileged stops startup with a clear message.
+     * Binding inside run() only logged the error from a background thread
+     * while the rest of the server carried on without this listener.
+     */
+    static TCP listen(final String[] parts) {
+        return listen(parts, new AuthoritativeQueryHandler(), TCP::fixedSizePool);
     }
 
     /**
      * @param poolFactory makes the executor that runs one task per
      *                    connection; the resolver uses virtual threads
      */
-    TCP(final String[] parts, final QueryHandler handler,
-        final Supplier<ExecutorService> poolFactory) {
-        this.handler = handler;
-        this.poolFactory = poolFactory;
-        type = parts[0];
-        backlog = JDNSS.jargs.backlog;
+    static TCP listen(final String[] parts, final QueryHandler handler,
+                      final Supplier<ExecutorService> poolFactory) {
         NetworkBinding binding = NetworkBinding.fromParts(parts);
-        address = binding.getHost();
-        port = binding.getPort();
+        String type = parts[0];
+        try {
+            ServerSocket socket = bind(type, binding.getHost(), binding.getPort());
+            return new TCP(socket, handler, poolFactory);
+        } catch (IOException ioe) {
+            throw new UncheckedIOException("Cannot listen on " + type + " "
+                    + binding.getHost() + "@" + binding.getPort(), ioe);
+        }
     }
 
-    ServerSocket createServerSocket() throws IOException {
+    /** Takes an already-bound socket; use listen() to make one. */
+    TCP(final ServerSocket serverSocket, final QueryHandler handler,
+        final Supplier<ExecutorService> poolFactory) {
+        this.serverSocket = serverSocket;
+        this.handler = handler;
+        this.poolFactory = poolFactory;
+    }
+
+    private static ServerSocket bind(final String type, final String address, final int port)
+            throws IOException {
+        int backlog = JDNSS.jargs.backlog;
         switch(type) {
             case "TLS":
                 assert JDNSS.jargs.keystoreFile != null;
@@ -63,6 +75,22 @@ class TCP extends Thread {
                 return new ServerSocket(port, backlog, InetAddress.getByName(address));
             default:
                 throw new IOException("Unsupported TCP type: " + type);
+        }
+    }
+
+    int localPort() {
+        return serverSocket.getLocalPort();
+    }
+
+    /**
+     * Stops the listener.  Closing the socket wakes a thread blocked in
+     * accept(), which then throws and run() returns.
+     */
+    void shutdown() {
+        try {
+            serverSocket.close();
+        } catch (IOException ioe) {
+            logger.catching(ioe);
         }
     }
 
@@ -93,15 +121,6 @@ class TCP extends Thread {
     public void run() {
         logger.traceEntry();
 
-        ServerSocket serverSocket;
-
-        try {
-            serverSocket = createServerSocket();
-        } catch (IOException ioe) {
-            logger.catching(ioe);
-            return;
-        }
-
         ExecutorService pool = createThreadPool();
 
         while (true) {
@@ -110,7 +129,13 @@ class TCP extends Thread {
             try {
                 socket = serverSocket.accept();
             } catch (IOException ioe) {
-                logger.catching(ioe);
+                if (serverSocket.isClosed()) {
+                    logger.info("TCP listener stopped: socket closed");
+                } else {
+                    logger.catching(ioe);
+                }
+                // Let connections already being answered finish.
+                pool.shutdown();
                 return;
             }
 

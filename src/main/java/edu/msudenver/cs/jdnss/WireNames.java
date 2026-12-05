@@ -1,6 +1,7 @@
 package edu.msudenver.cs.jdnss;
 
 import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
 
 /**
  * Reads domain names in DNS wire format (RFC 1035 section 3.1 and 4.1.4).
@@ -122,6 +123,42 @@ final class WireNames {
             }
         }
         return true;
+    }
+
+    /**
+     * True if {@code name} is {@code zone} itself or a name inside it: is
+     * www.example.com at or below example.com?  This is the "bailiwick"
+     * test that decides which servers may speak for which names.
+     *
+     * Only whole labels count, so badexample.com is not below example.com.
+     * Both arguments are uncompressed wire names, as DnsMessage produces.
+     */
+    static boolean isAtOrBelow(final byte[] name, final byte[] zone) {
+        // Try each label boundary in the name: the suffix starting there is
+        // a parent of the name (the last one tried is the root itself).
+        int position = 0;
+        while (position < name.length) {
+            if (equalsIgnoreCase(Arrays.copyOfRange(name, position, name.length), zone)) {
+                return true;
+            }
+            int length = name[position] & 0xff;
+            if (length == 0) {
+                return false;
+            }
+            position += 1 + length;
+        }
+        return false;
+    }
+
+    /** The number of labels, not counting the root: 2 for example.com. */
+    static int labelCount(final byte[] name) {
+        int count = 0;
+        int position = 0;
+        while (position < name.length && name[position] != 0) {
+            count++;
+            position += 1 + (name[position] & 0xff);
+        }
+        return count;
     }
 
     private static int toLowerAscii(final byte b) {

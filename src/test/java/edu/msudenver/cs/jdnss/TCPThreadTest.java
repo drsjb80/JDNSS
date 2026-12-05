@@ -98,6 +98,28 @@ public class TCPThreadTest {
     }
 
     @Test
+    public void runWritesWhateverTheInjectedHandlerReturns() throws Exception {
+        Socket socket = mock(Socket.class);
+        ByteArrayOutputStream outputstream = new ByteArrayOutputStream();
+        when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(buildTcpQueryPacket()));
+        when(socket.getOutputStream()).thenReturn(outputstream);
+        when(socket.getInetAddress()).thenReturn(InetAddress.getLoopbackAddress());
+
+        byte[] marker = {9, 8, 7};
+        boolean[] seenUdp = {true};
+        QueryHandler stub = (query, client, udp) -> {
+            seenUdp[0] = udp;
+            return marker;
+        };
+
+        new TCPThread(socket, stub).run();
+
+        byte[] expected = {0, 3, 9, 8, 7}; // two-byte length prefix, then the marker
+        Assert.assertArrayEquals(expected, outputstream.toByteArray());
+        Assert.assertFalse("TCP responses are not size limited", seenUdp[0]);
+    }
+
+    @Test
     public void runHandlesIOException() throws Exception {
         Socket socket = mock(Socket.class);
         when(socket.getInputStream()).thenThrow(new IOException("boom"));

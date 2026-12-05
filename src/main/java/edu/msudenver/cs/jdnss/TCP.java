@@ -18,8 +18,14 @@ class TCP extends Thread {
     private final int backlog;
     private final String address;
     private final int port;
+    private final QueryHandler handler;
 
     TCP(final String[] parts) {
+        this(parts, new AuthoritativeQueryHandler());
+    }
+
+    TCP(final String[] parts, final QueryHandler handler) {
+        this.handler = handler;
         type = parts[0];
         backlog = JDNSS.jargs.backlog;
         NetworkBinding binding = NetworkBinding.fromParts(parts);
@@ -53,7 +59,7 @@ class TCP extends Thread {
     }
 
     Future<?> submitSocketTask(final ExecutorService pool, final Socket socket) {
-        return pool.submit(new TCPThread(socket));
+        return pool.submit(new TCPThread(socket, handler));
     }
 
     void waitForCompletion(final Future<?> future) {

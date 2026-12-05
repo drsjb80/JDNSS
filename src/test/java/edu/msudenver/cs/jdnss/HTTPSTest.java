@@ -501,6 +501,29 @@ public class HTTPSTest {
         }
     }
 
+    @Test
+    public void postRequestUsesInjectedHandler() throws Exception {
+        byte[] marker = {5, 6, 7};
+        java.net.InetAddress[] seenClient = new java.net.InetAddress[1];
+        QueryHandler stub = (query, client, udp) -> {
+            seenClient[0] = client;
+            return marker;
+        };
+        HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false, stub);
+        HttpHandler handler = https.createHandler();
+
+        HttpExchange exchange = baseExchange("POST", new URI("/dns-query"),
+                new ByteArrayInputStream(buildQueryPacket()));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(exchange.getResponseBody()).thenReturn(out);
+
+        handler.handle(exchange);
+
+        verify(exchange).sendResponseHeaders(eq(200), anyLong());
+        Assert.assertArrayEquals(marker, out.toByteArray());
+        Assert.assertEquals("127.0.0.1", seenClient[0].getHostAddress());
+    }
+
     private static HttpExchange baseExchange(final String method, final URI uri,
                                              final InputStream requestBody) {
         HttpExchange exchange = mock(HttpExchange.class);

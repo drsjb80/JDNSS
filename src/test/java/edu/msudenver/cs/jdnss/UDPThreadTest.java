@@ -66,6 +66,29 @@ public class UDPThreadTest {
         verify(socket).send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
     }
 
+    @Test
+    public void runSendsWhateverTheInjectedHandlerReturns() throws Exception {
+        DatagramSocket socket = mock(DatagramSocket.class);
+        InetAddress address = InetAddress.getLoopbackAddress();
+        byte[] marker = {1, 2, 3, 4};
+        InetAddress[] seenClient = new InetAddress[1];
+        boolean[] seenUdp = new boolean[1];
+
+        QueryHandler stub = (query, client, udp) -> {
+            seenClient[0] = client;
+            seenUdp[0] = udp;
+            return marker;
+        };
+
+        new UDPThread(buildQueryPacket(), socket, 5300, address, stub).run();
+
+        ArgumentCaptor<DatagramPacket> captor = ArgumentCaptor.forClass(DatagramPacket.class);
+        verify(socket).send(captor.capture());
+        Assert.assertArrayEquals(marker, captor.getValue().getData());
+        Assert.assertEquals(address, seenClient[0]);
+        Assert.assertTrue(seenUdp[0]);
+    }
+
     private static byte[] buildQueryPacket() {
         return new byte[] {
                 (byte) 0x5f, (byte) 0x3e, (byte) 0x01, (byte) 0x20,

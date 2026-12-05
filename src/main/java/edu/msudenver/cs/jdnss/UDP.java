@@ -15,10 +15,18 @@ class UDP extends Thread
 {
     DatagramSocket dsocket;
     final Logger logger = JDNSS.logger;
+    private final QueryHandler handler;
 
-    UDP() {} // needed for MC subclass
+    UDP() { // needed for MC subclass
+        this.handler = new AuthoritativeQueryHandler();
+    }
 
     public UDP(String[] parts) {
+        this(parts, new AuthoritativeQueryHandler());
+    }
+
+    UDP(String[] parts, QueryHandler handler) {
+        this.handler = handler;
         try {
             NetworkBinding binding = NetworkBinding.fromParts(parts);
             dsocket = new DatagramSocket(binding.getPort(), InetAddress.getByName(binding.getHost()));
@@ -44,7 +52,7 @@ class UDP extends Thread
         return pool.submit(
                 new UDPThread(
                         Utils.trimByteArray(packet.getData(), packet.getLength()),
-                        dsocket, packet.getPort(), packet.getAddress()
+                        dsocket, packet.getPort(), packet.getAddress(), handler
                 )
         );
     }

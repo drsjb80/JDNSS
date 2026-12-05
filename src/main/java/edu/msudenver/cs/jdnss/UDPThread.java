@@ -15,6 +15,7 @@ class UDPThread implements Runnable
     private final int port;
     private final InetAddress address;
     private final byte[] packet;
+    private final QueryHandler handler;
 
     /**
      * @param socket	the socket to respond through
@@ -23,10 +24,22 @@ class UDPThread implements Runnable
     public UDPThread(byte[] packet, DatagramSocket socket, int port,
         InetAddress address)
     {
+        this(packet, socket, port, address, new AuthoritativeQueryHandler());
+    }
+
+    /**
+     * @param socket	the socket to respond through
+     * @param packet	the query
+     * @param handler	decides what the response is
+     */
+    UDPThread(byte[] packet, DatagramSocket socket, int port,
+        InetAddress address, QueryHandler handler)
+    {
         this.packet = packet;
         this.socket = socket;
         this.port = port;
         this.address = address;
+        this.handler = handler;
 
         /*
         if (socket instanceof MulticastSocket)
@@ -56,8 +69,7 @@ class UDPThread implements Runnable
         Query query = new Query (packet);
         query.parseQueries(address.toString());
 
-        Response r = new Response(query, true);
-        byte b[] = r.getBytes();
+        byte b[] = handler.handle(query, address, true);
 
         DatagramPacket reply = new DatagramPacket(b, b.length, address, port);
 

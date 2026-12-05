@@ -13,10 +13,21 @@ class TCPThread implements Runnable {
     private final Logger logger = JDNSS.logger;
     private InputStream is;
     private OutputStream os;
+    private final QueryHandler handler;
+
     /**
      * @param socket the socket to talk to
      */
-    TCPThread(Socket socket) { this.socket = socket; }
+    TCPThread(Socket socket) { this(socket, new AuthoritativeQueryHandler()); }
+
+    /**
+     * @param socket the socket to talk to
+     * @param handler decides what the response is
+     */
+    TCPThread(Socket socket, QueryHandler handler) {
+        this.socket = socket;
+        this.handler = handler;
+    }
 
     private void openStreams() throws IOException {
         is = socket.getInputStream();
@@ -58,8 +69,7 @@ class TCPThread implements Runnable {
     }
 
     private void sendResponse (Query q) throws IOException{
-        Response r = new Response(q, false);
-        byte b[] = r.getBytes();
+        byte b[] = handler.handle(q, socket.getInetAddress(), false);
 
         byte buffer[] = new byte[2];
         int count = b.length;

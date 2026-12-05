@@ -159,7 +159,7 @@ public class HTTPS {
 
             try {
                 q = new Query(post_query);
-                q.parseQueries(t.getRemoteAddress().toString());
+                q.parseQueries(cookieClientId(t));
                 byte[] answer = handler.handle(q, clientAddress(t), true);
                 return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {
@@ -189,7 +189,7 @@ public class HTTPS {
             try {
                 byte[] queryBytes = buildJsonQuery(params);
                 Query q = new Query(queryBytes);
-                q.parseQueries(t.getRemoteAddress().toString());
+                q.parseQueries(cookieClientId(t));
                 byte[] answer = handler.handle(q, clientAddress(t), false);
                 String json = toJsonResponse(answer);
                 return new RenderedResponse(json.getBytes(StandardCharsets.UTF_8), JSON_CONTENT_TYPE);
@@ -206,7 +206,7 @@ public class HTTPS {
             try {
                 byte[] decoded = decodeDnsQuery(encodedQuery);
                 Query q = new Query(decoded);
-                q.parseQueries(t.getRemoteAddress().toString());
+                q.parseQueries(cookieClientId(t));
                 byte[] answer = handler.handle(q, clientAddress(t), true);
                 return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {
@@ -220,6 +220,14 @@ public class HTTPS {
 
         private InetAddress clientAddress(final HttpExchange t) {
             return t.getRemoteAddress().getAddress();
+        }
+
+        // DNS cookies are tied to the client's IP address only, the same
+        // string UDP and TCP use.  The whole socket address would include
+        // the ephemeral source port, so every new HTTPS connection would
+        // get a different cookie.
+        private String cookieClientId(final HttpExchange t) {
+            return clientAddress(t).toString();
         }
 
         private byte[] decodeDnsQuery(final String encodedQuery) {

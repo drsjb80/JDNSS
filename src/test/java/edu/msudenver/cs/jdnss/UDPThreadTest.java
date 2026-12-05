@@ -101,6 +101,24 @@ public class UDPThreadTest {
                 .send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
     }
 
+    @Test
+    public void aFailingHandlerMeansServfailNotSilence() throws Exception {
+        DatagramSocket socket = mock(DatagramSocket.class);
+        QueryHandler broken = (query, client, udp) -> {
+            throw new IllegalStateException("a bug");
+        };
+        byte[] packet = buildQueryPacket();
+
+        new UDPThread(packet, socket, 5300, InetAddress.getLoopbackAddress(), broken).run();
+
+        ArgumentCaptor<DatagramPacket> captor = ArgumentCaptor.forClass(DatagramPacket.class);
+        verify(socket).send(captor.capture());
+        DnsMessage reply = DnsMessage.parse(java.util.Arrays.copyOf(
+                captor.getValue().getData(), captor.getValue().getLength()));
+        Assert.assertEquals(2, reply.rcode()); // SERVFAIL
+        Assert.assertEquals(((packet[0] & 0xff) << 8) | (packet[1] & 0xff), reply.id());
+    }
+
     private static byte[] buildQueryPacket() {
         return new byte[] {
                 (byte) 0x5f, (byte) 0x3e, (byte) 0x01, (byte) 0x20,

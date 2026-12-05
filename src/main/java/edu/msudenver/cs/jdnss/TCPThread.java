@@ -66,9 +66,7 @@ final class TCPThread implements Runnable {
         long deadline = System.nanoTime() + readTimeoutMillis * NANOS_PER_MILLI;
         byte query[] = readFully(is, getLength(is, deadline), deadline);
 
-        Query q = new Query(query);
-        q.parseQueries(socket.getInetAddress().toString());
-        return q;
+        return new Query(query);
     }
 
     private byte[] readFully(final InputStream is, final int length, final long deadline)
@@ -94,8 +92,24 @@ final class TCPThread implements Runnable {
         return (int) Math.min(remaining, Integer.MAX_VALUE);
     }
 
+    /**
+     * The reply to send.  An unexpected failure is a bug in JDNSS: it is
+     * logged, and the client gets SERVFAIL instead of a closed connection.
+     * AssertionError is caught too: with assertions on, one of our own
+     * internal checks failing is just as much a bug.
+     */
+    private byte[] answer(final Query q) {
+        try {
+            q.parseQueries(socket.getInetAddress().toString());
+            return handler.handle(q, socket.getInetAddress(), false);
+        } catch (RuntimeException | AssertionError e) {
+            logger.error("Failed to answer a query from {}", socket.getInetAddress(), e);
+            return ResolverReply.headerOnly(q.getBuffer(), ErrorCodes.SERVFAIL.getCode());
+        }
+    }
+
     private void sendResponse(final OutputStream os, final Query q) throws IOException {
-        byte b[] = handler.handle(q, socket.getInetAddress(), false);
+        byte b[] = answer(q);
 
         byte buffer[] = new byte[2];
         int count = b.length;

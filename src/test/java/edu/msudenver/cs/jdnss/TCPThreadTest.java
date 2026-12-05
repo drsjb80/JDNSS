@@ -121,6 +121,28 @@ public class TCPThreadTest {
     }
 
     @Test
+    public void aFailingHandlerMeansServfailNotSilence() throws Exception {
+        Socket socket = mock(Socket.class);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(buildTcpQueryPacket()));
+        when(socket.getOutputStream()).thenReturn(out);
+        when(socket.getInetAddress()).thenReturn(InetAddress.getLoopbackAddress());
+        boolean[] handlerRan = {false};
+        QueryHandler broken = (query, client, udp) -> {
+            handlerRan[0] = true;
+            throw new IllegalStateException("a bug");
+        };
+
+        new TCPThread(socket, broken).run();
+
+        byte[] written = out.toByteArray();
+        Assert.assertTrue("a length-prefixed reply was written", written.length > 2);
+        DnsMessage reply = DnsMessage.parse(java.util.Arrays.copyOfRange(written, 2, written.length));
+        Assert.assertEquals(2, reply.rcode()); // SERVFAIL
+        Assert.assertTrue("the failure came from the handler", handlerRan[0]);
+    }
+
+    @Test
     public void runClosesTheSocketEvenWhenReadingFails() throws Exception {
         Socket socket = mock(Socket.class);
         when(socket.getInputStream()).thenThrow(new IOException("boom"));

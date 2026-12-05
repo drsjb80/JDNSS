@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 /**
  * This class is used by UDP and for extended for MC queries.
@@ -17,9 +18,11 @@ class UDP extends Thread
     DatagramSocket dsocket;
     final Logger logger = JDNSS.logger;
     private final QueryHandler handler;
+    private final Supplier<ExecutorService> poolFactory;
 
     UDP() { // needed for MC subclass
         this.handler = new AuthoritativeQueryHandler();
+        this.poolFactory = UDP::fixedSizePool;
     }
 
     public UDP(String[] parts) {
@@ -27,7 +30,16 @@ class UDP extends Thread
     }
 
     UDP(String[] parts, QueryHandler handler) {
+        this(parts, handler, UDP::fixedSizePool);
+    }
+
+    /**
+     * @param poolFactory makes the executor that runs one task per query;
+     *                    the resolver uses virtual threads
+     */
+    UDP(String[] parts, QueryHandler handler, Supplier<ExecutorService> poolFactory) {
         this.handler = handler;
+        this.poolFactory = poolFactory;
         try {
             NetworkBinding binding = NetworkBinding.fromParts(parts);
             dsocket = new DatagramSocket(binding.getPort(), InetAddress.getByName(binding.getHost()));
@@ -41,6 +53,10 @@ class UDP extends Thread
     }
 
     ExecutorService createThreadPool() {
+        return poolFactory.get();
+    }
+
+    private static ExecutorService fixedSizePool() {
         int threadPoolSize = JDNSS.jargs.getThreads();
         return Executors.newFixedThreadPool(threadPoolSize);
     }

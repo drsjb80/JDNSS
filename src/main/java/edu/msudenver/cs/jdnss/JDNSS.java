@@ -141,9 +141,14 @@ class JDNSS {
     }
 
     private static void setLogLevel() {
+        applyLogLevel(jargs.logLevel);
+    }
+
+    /** Shared with JDNSSResolver, which has its own arguments. */
+    static void applyLogLevel(final JDNSSLogLevels logLevel) {
         Level level = Level.OFF;
 
-        switch (jargs.logLevel) {
+        switch (logLevel) {
             case FATAL: level = Level.FATAL; break;
             case ERROR: level = Level.ERROR; break;
             case WARN: level = Level.WARN; break;

@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 class TCP extends Thread {
     private final Logger logger = JDNSS.logger;
@@ -19,13 +20,24 @@ class TCP extends Thread {
     private final String address;
     private final int port;
     private final QueryHandler handler;
+    private final Supplier<ExecutorService> poolFactory;
 
     TCP(final String[] parts) {
         this(parts, new AuthoritativeQueryHandler());
     }
 
     TCP(final String[] parts, final QueryHandler handler) {
+        this(parts, handler, TCP::fixedSizePool);
+    }
+
+    /**
+     * @param poolFactory makes the executor that runs one task per
+     *                    connection; the resolver uses virtual threads
+     */
+    TCP(final String[] parts, final QueryHandler handler,
+        final Supplier<ExecutorService> poolFactory) {
         this.handler = handler;
+        this.poolFactory = poolFactory;
         type = parts[0];
         backlog = JDNSS.jargs.backlog;
         NetworkBinding binding = NetworkBinding.fromParts(parts);
@@ -55,6 +67,10 @@ class TCP extends Thread {
     }
 
     ExecutorService createThreadPool() {
+        return poolFactory.get();
+    }
+
+    private static ExecutorService fixedSizePool() {
         return Executors.newFixedThreadPool(JDNSS.jargs.getThreads());
     }
 

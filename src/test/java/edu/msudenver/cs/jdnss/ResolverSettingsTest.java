@@ -22,8 +22,9 @@ public class ResolverSettingsTest {
     }
 
     @Test
-    public void forwardersAreRequired() {
-        Assert.assertTrue(errorFor().contains("--forwarders"));
+    public void forwardersAreOptional() {
+        // No forwarders means resolve iteratively from the root servers.
+        Assert.assertTrue(settingsFor().forwarders().isEmpty());
     }
 
     @Test

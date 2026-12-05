@@ -1,9 +1,9 @@
 package edu.msudenver.cs.jdnss;
 
 /**
- * Finds the answer to one question on behalf of a client.  Phase 1 has a
- * Forwarder (ask a configured upstream resolver); a later iterative
- * resolver (walk down from the root servers) will implement this too.
+ * Finds the answer to one question on behalf of a client: a Forwarder
+ * asks a configured upstream resolver, and an IterativeResolver walks down
+ * from the root servers itself.
  *
  * Implementations are called from many threads at once and must be thread safe.
  */

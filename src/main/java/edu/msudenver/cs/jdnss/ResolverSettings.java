@@ -10,10 +10,12 @@ import java.util.List;
  * Defaults are deliberately closed: listen on loopback only and answer
  * loopback clients only.  There is no default forwarder, because choosing
  * who sees all of your DNS queries is a privacy decision for whoever runs
- * the resolver.
+ * the resolver; without one, the resolver asks the authoritative servers
+ * itself, starting at the root.
  *
  * @param listeners             "UDP@127.0.0.1@53" style bindings
- * @param forwarders            upstream resolvers, tried in order
+ * @param forwarders            upstream resolvers, tried in order; empty to
+ *                              resolve iteratively from the root
  * @param allowList             the clients the resolver will answer
  * @param maxConcurrent         the most lookups in flight at once
  * @param upstreamTimeoutMillis how long to wait for each upstream server
@@ -32,14 +34,12 @@ record ResolverSettings(List<String> listeners, List<InetSocketAddress> forwarde
 
     /** @throws IllegalArgumentException with a message naming the bad option */
     static ResolverSettings from(final ResolverArgs args) {
-        if (args.forwarders == null) {
-            throw new IllegalArgumentException(
-                    "--forwarders is required, e.g. --forwarders=9.9.9.9,149.112.112.112");
-        }
-
+        // No forwarders: resolve iteratively, starting at the root servers.
         List<InetSocketAddress> forwarders = new ArrayList<>();
-        for (String forwarder : splitAll(args.forwarders, "--forwarders")) {
-            forwarders.add(Forwarder.parseServer(forwarder));
+        if (args.forwarders != null) {
+            for (String forwarder : splitAll(args.forwarders, "--forwarders")) {
+                forwarders.add(Forwarder.parseServer(forwarder));
+            }
         }
 
         String[] listenerValues = args.IPaddresses == null ? DEFAULT_LISTENERS : args.IPaddresses;

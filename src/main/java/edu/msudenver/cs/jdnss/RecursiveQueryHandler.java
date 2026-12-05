@@ -6,7 +6,7 @@ import java.net.InetAddress;
 import java.util.concurrent.Semaphore;
 
 /**
- * Answers clients by asking a Resolver (phase 1: a Forwarder) instead of
+ * Answers clients by asking a Resolver (a Forwarder or IterativeResolver) instead of
  * local zone files.
  *
  * The checks run cheapest first, so unwanted traffic is turned away before

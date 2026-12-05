@@ -12,7 +12,7 @@ package edu.msudenver.cs.jdnss;
 class ResolverArgs {
     /** Where to listen, "UDP@127.0.0.1@53"; UDP and TCP only. */
     String[] IPaddresses;
-    /** Upstream resolvers as IP literals, "9.9.9.9" or "2620:fe::fe@53"; required. */
+    /** Upstream resolvers as IP literals, "9.9.9.9" or "2620:fe::fe@53"; none means resolve from the root. */
     String[] forwarders;
     /** Clients allowed to use the resolver, as CIDR prefixes. */
     String[] allow;

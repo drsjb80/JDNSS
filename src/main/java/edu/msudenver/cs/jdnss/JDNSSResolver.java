@@ -12,8 +12,11 @@ import java.util.concurrent.Executors;
  * Recursor).  It never reads zone files, and the authoritative server never
  * resolves, so neither can be used to attack the other.
  *
- * Phase 1 forwards questions to upstream resolvers:
+ * With --forwarders it passes questions to those upstream resolvers;
+ * without, it finds answers itself, starting at the root servers:
  *
+ *   java -cp jdnss.jar edu.msudenver.cs.jdnss.JDNSSResolver \
+ *       --IPaddresses=UDP@127.0.0.1@5300
  *   java -cp jdnss.jar edu.msudenver.cs.jdnss.JDNSSResolver \
  *       --forwarders=9.9.9.9,149.112.112.112 --IPaddresses=UDP@127.0.0.1@5300
  *
@@ -65,9 +68,18 @@ final class JDNSSResolver {
                     + "abused for DDoS amplification");
         }
 
+        return new RecursiveQueryHandler(settings.allowList(), buildResolver(settings),
+                settings.maxConcurrent());
+    }
+
+    /** Forward if forwarders were given; otherwise resolve from the root servers. */
+    static Resolver buildResolver(final ResolverSettings settings) {
         UpstreamTransport transport = new NetworkUpstreamTransport(settings.upstreamTimeoutMillis());
-        Resolver forwarder = new Forwarder(settings.forwarders(), transport);
-        return new RecursiveQueryHandler(settings.allowList(), forwarder, settings.maxConcurrent());
+        if (settings.forwarders().isEmpty()) {
+            logger.info("No forwarders given: resolving iteratively from the root servers");
+            return new IterativeResolver(transport);
+        }
+        return new Forwarder(settings.forwarders(), transport);
     }
 
     private static void start(final ResolverSettings settings) {

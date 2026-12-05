@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -172,6 +173,19 @@ public class UDPTest {
         udp.join();
 
         Assert.assertFalse(udp.isAlive());
+    }
+
+    @Test
+    public void constructorFailsWhenThePortIsAlreadyTaken() throws Exception {
+        try (DatagramSocket taken = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
+            String[] parts = loopbackParts(taken.getLocalPort());
+
+            UncheckedIOException e = Assert.assertThrows(UncheckedIOException.class,
+                    () -> new UDP(parts));
+
+            Assert.assertTrue(e.getMessage(),
+                    e.getMessage().contains("127.0.0.1@" + taken.getLocalPort()));
+        }
     }
 
     private static void setJargField(final String fieldName, final Object value) throws Exception {

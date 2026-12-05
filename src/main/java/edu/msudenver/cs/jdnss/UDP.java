@@ -3,6 +3,7 @@ package edu.msudenver.cs.jdnss;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.*;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -40,11 +41,15 @@ class UDP extends Thread
     UDP(String[] parts, QueryHandler handler, Supplier<ExecutorService> poolFactory) {
         this.handler = handler;
         this.poolFactory = poolFactory;
+        NetworkBinding binding = NetworkBinding.fromParts(parts);
         try {
-            NetworkBinding binding = NetworkBinding.fromParts(parts);
             dsocket = new DatagramSocket(binding.getPort(), InetAddress.getByName(binding.getHost()));
         } catch (IOException ioe) {
-            logger.catching(ioe);
+            // Fail at startup with a clear message.  Logging and carrying on
+            // left a listener with no socket, which died on its first receive
+            // while the rest of the server ran as if all were well.
+            throw new UncheckedIOException("Cannot listen on UDP "
+                    + binding.getHost() + "@" + binding.getPort(), ioe);
         }
     }
 

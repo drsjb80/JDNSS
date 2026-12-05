@@ -3,6 +3,7 @@ package edu.msudenver.cs.jdnss;
 import edu.msudenver.cs.jclo.JCLO;
 import org.apache.logging.log4j.Logger;
 
+import java.io.UncheckedIOException;
 import java.util.concurrent.Executors;
 
 /**
@@ -69,6 +70,17 @@ final class JDNSSResolver {
         return new RecursiveQueryHandler(settings.allowList(), forwarder, settings.maxConcurrent());
     }
 
+    // Exit rather than run without a listener we were asked for: listeners
+    // already started would otherwise keep the JVM alive and hide the problem.
+    private static void startUdpOrExit(final String[] parts, final QueryHandler handler) {
+        try {
+            new UDP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
+        } catch (UncheckedIOException e) {
+            logger.fatal(e.getMessage(), e.getCause());
+            System.exit(1);
+        }
+    }
+
     private static void start(final ResolverSettings settings) {
         RecursiveQueryHandler handler = buildHandler(settings);
 
@@ -77,7 +89,7 @@ final class JDNSSResolver {
             logger.info("Resolver listening on {}", listener);
 
             if ("UDP".equals(parts[0])) {
-                new UDP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
+                startUdpOrExit(parts, handler);
             } else {
                 new TCP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
             }

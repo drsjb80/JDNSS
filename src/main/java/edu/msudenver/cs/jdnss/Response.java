@@ -77,11 +77,24 @@ class Response {
         this.query = query;
         this.header = new Header(query.getHeader());
         this.UDP = UDP;
-        this.optRecord = query.getOptrr();
 
-        for (Queries q : query.getQueries()) {
-            if (!processQuery(q)) {
-                break;
+        /*
+        Query marks its header FORMERR when the request is malformed (for
+        example, a COOKIE option of an impossible length).  That error is
+        the whole answer: no records, and no OPT record, since the one we
+        received is the thing we could not parse.
+        */
+        final boolean malformed =
+                ErrorCodes.FORMERROR.getCode() == query.getHeader().getRcode();
+        this.optRecord = malformed ? null : query.getOptrr();
+
+        if (malformed) {
+            header.markFormatError();
+        } else {
+            for (Queries q : query.getQueries()) {
+                if (!processQuery(q)) {
+                    break;
+                }
             }
         }
 

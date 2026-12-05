@@ -164,7 +164,7 @@ class Query {
 
         if(optrr.isCookie()) {
             try {
-                optrr.createServerCookie(clientIPaddress, header);
+                optrr.createServerCookie(clientIPaddress);
             } catch (UnsupportedEncodingException e) {
                 logger.error(e);
             }

@@ -55,17 +55,23 @@ public class OPTRRTest {
     }
 
     @Test
-    public void createServerCookieTest() throws UnsupportedEncodingException {
-        Query copyQuery = new Query(buffer);
-        copyQuery.parseQueries("/0:0:0:0:0:");
-        optrr = query.getOptrr();
-        Assert.assertNotNull(query.getOptrr());
-        Assert.assertNotEquals(this.cookie, this.optrr.getClientCookie());
-        Assert.assertEquals(query.getHeader().toString(), copyQuery.getHeader().toString());
-        Assert.assertArrayEquals(optrr.getServerCookie(), copyQuery.getOptrr().getServerCookie());
+    public void createServerCookieIsStableForTheSameClient() throws UnsupportedEncodingException {
+        byte[] first = query.getOptrr().getServerCookie();
+        query.getOptrr().createServerCookie("/0:0:0:0:0:");
+        Assert.assertArrayEquals(first, query.getOptrr().getServerCookie());
+    }
 
-        optrr.createServerCookie("/0:0:0:0:0:0", this.query.getHeader());
-        Assert.assertFalse(query.getHeader().toString().equals(copyQuery.getHeader().toString()));
-        Assert.assertNotEquals(optrr.getServerCookie(), copyQuery.getOptrr().getServerCookie());
+    @Test
+    public void wrongServerCookieGetsAFreshOneAndNoError() throws UnsupportedEncodingException {
+        // RFC 7873 section 5.2.3: without a policy requiring cookies, a bad
+        // server cookie is treated as if only the client cookie was sent.
+        OPTRR opt = query.getOptrr();
+        String header = query.getHeader().toString();
+
+        opt.createServerCookie("/192.0.2.1");
+
+        Assert.assertEquals(header, query.getHeader().toString());
+        Assert.assertEquals(0, opt.getBytes()[5]); // extended RCODE
+        Assert.assertNotNull(opt.getServerCookie());
     }
 }

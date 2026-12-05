@@ -161,14 +161,17 @@ class OPTRR {
      Modifies an OPTRR by creating a new server cookie
      from a valid client cookie
      adds this serverCookie to this OPTRR
+
+     RFC 7873 section 5.2.3: a server that does not require cookies treats
+     a wrong server cookie (say, one from before a restart) as if only the
+     client cookie had been sent: answer normally and hand out a fresh
+     cookie.  Reporting an error here would break every such client.
      */
-    void createServerCookie(String clientIPaddress, Header header) throws UnsupportedEncodingException {
+    void createServerCookie(String clientIPaddress) throws UnsupportedEncodingException {
         ServerCookie sCookie = new ServerCookie(clientCookie, clientIPaddress);
 
-        if (!Arrays.equals(sCookie.getBytes(), serverCookie)
-                && serverCookie != null) {
-            this.extendedrcode = ((byte) 0x01);
-            header.markYxrrset();
+        if (serverCookie != null && !Arrays.equals(sCookie.getBytes(), serverCookie)) {
+            logger.debug("Replacing a server cookie we did not issue for {}", clientIPaddress);
         }
 
         this.serverCookie = sCookie.getBytes();

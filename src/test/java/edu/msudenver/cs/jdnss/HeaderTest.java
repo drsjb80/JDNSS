@@ -107,6 +107,21 @@ public class HeaderTest {
     }
 
     @Test
+    public void aReplyMayHoldMoreThan255Records() {
+        // The counts are 16-bit; the old sanity check capped them at 255,
+        // so a large reply failed an assertion instead of being sent.
+        Header reply = new Header(headerWith(0, 0, 1, 0));
+        for (int i = 0; i < 300; i++) {
+            reply.incrementNumAnswers();
+        }
+        reply.build();
+
+        Assert.assertEquals(300, reply.getNumAnswers());
+        Assert.assertEquals(1, reply.getHeader()[6]);        // 300 = 0x012c
+        Assert.assertEquals(0x2c, reply.getHeader()[7]);
+    }
+
+    @Test
     public void getHeader() {
     }
 }

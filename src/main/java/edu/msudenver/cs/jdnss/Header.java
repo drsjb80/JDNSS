@@ -10,7 +10,7 @@ import java.util.Arrays;
 class Header {
     private final Logger logger = JDNSS.logger;
 
-    private static final int MAXIMUM_VALUE_FOR_TWO_BYTES = 255;
+    private static final int MAXIMUM_VALUE_FOR_TWO_BYTES = 0xffff; // the counts are 16 bits
 
     private static final int QR_BIT = 0x00008000;
     private static final int OPCODE_BITS = 0x00007800;

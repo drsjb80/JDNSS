@@ -48,6 +48,15 @@ class UDP extends Thread
         }
     }
 
+    /**
+     * Stops the listener.  Closing the socket is the standard way to wake a
+     * thread blocked in receive(): the receive throws, run() sees the socket
+     * is closed, and returns.
+     */
+    void shutdown() {
+        dsocket.close();
+    }
+
     int packetSize() {
         return this instanceof MC ? 1500 : 512;
     }
@@ -123,6 +132,14 @@ class UDP extends Thread
             }
             catch (IOException ioe)
             {
+                // A closed socket fails every receive at once, so retrying
+                // would spin forever.  Stop instead, letting queries already
+                // in progress finish.
+                if (dsocket.isClosed()) {
+                    logger.info("UDP listener stopped: socket closed");
+                    pool.shutdown();
+                    return;
+                }
                 logger.catching(ioe);
                 continue;
             }

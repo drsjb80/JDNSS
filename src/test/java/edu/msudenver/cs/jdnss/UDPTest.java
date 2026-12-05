@@ -140,6 +140,40 @@ public class UDPTest {
         Assert.assertTrue(stillInterrupted[0]);
     }
 
+    private static String[] loopbackParts(final int port) {
+        return new String[] {"UDP", "127.0.0.1", Integer.toString(port)};
+    }
+
+    // timeout only turns a hang (the old busy loop) into a failure
+    @Test(timeout = 5000)
+    public void runReturnsInsteadOfSpinningOnceTheSocketIsClosed() throws Exception {
+        UDP udp = new UDP(loopbackParts(0));
+        udp.shutdown();
+
+        udp.run(); // before the fix: receive() failed instantly, forever
+
+        Assert.assertTrue(udp.dsocket.isClosed());
+    }
+
+    @Test(timeout = 5000)
+    public void shutdownWakesAListenerBlockedInReceive() throws Exception {
+        CountDownLatch receiving = new CountDownLatch(1);
+        UDP udp = new UDP(loopbackParts(0)) {
+            @Override
+            void receivePacket(final DatagramPacket packet) throws IOException {
+                receiving.countDown();
+                super.receivePacket(packet);
+            }
+        };
+        udp.start();
+        receiving.await(); // the listener is about to block in receive()
+
+        udp.shutdown();
+        udp.join();
+
+        Assert.assertFalse(udp.isAlive());
+    }
+
     private static void setJargField(final String fieldName, final Object value) throws Exception {
         Field field = jdnssArgs.class.getDeclaredField(fieldName);
         field.setAccessible(true);

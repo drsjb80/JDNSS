@@ -103,6 +103,8 @@ begin() {
 }
 
 # known_bug "why": this check is expected to fail until the bug is fixed.
+# Unused while there are no known bugs; kept for the next one found.
+# shellcheck disable=SC2329
 known_bug() {
     KNOWN=$1
 }
@@ -409,7 +411,6 @@ expect_no_text "OPT=100"
 finish
 
 begin "malformed cookie (12 bytes): FORMERR"
-known_bug "the reply echoes the malformed cookie, so dig rejects the packet"
 ask "$RESOLVER_PORT" test.com A +ednsopt=10:010203040506070809101112
 expect_status FORMERR
 finish

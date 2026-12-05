@@ -139,9 +139,14 @@ final class ResolverReply {
         return out.toByteArray();
     }
 
-    /** The COOKIE option (RFC 7873) with the client's cookie and our server cookie. */
+    /**
+     * The COOKIE option (RFC 7873) with the client's cookie and our server
+     * cookie.  None for a malformed cookie: we never made a server cookie
+     * for it, and sending back what the client sent would make our FORMERR
+     * reply malformed too.
+     */
     private static byte[] cookieOption(final OPTRR clientOpt) {
-        if (!clientOpt.isCookie() || clientOpt.getServerCookie() == null) {
+        if (!clientOpt.isCookie() || clientOpt.hasFormErr() || clientOpt.getServerCookie() == null) {
             return new byte[0];
         }
         byte[] client = clientOpt.getClientCookie();

@@ -496,4 +496,21 @@ public class RecursiveQueryHandlerTest {
         Assert.assertEquals(4, reply.rcode()); // NOTIMP
         Assert.assertEquals(0, resolver.calls.get());
     }
+
+    @Test
+    public void malformedCookieGetsFormerrWithoutEchoingTheCookie() throws Exception {
+        // 12 bytes is neither a client cookie (8) nor client + server (16 to 40).
+        // Sending it back makes the reply itself malformed, and dig drops it.
+        byte[] twelveBytes = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        RecursiveQueryHandler handler = new RecursiveQueryHandler(LOOPBACK_ONLY,
+                new StubResolver(upstream(NOERROR, 1)), 10);
+
+        DnsMessage reply = DnsMessage.parse(handler.handle(query(0x2222, RD, "www.example.com",
+                TYPE_A, CLASS_IN, optWithCookie(twelveBytes)), ALLOWED, true));
+
+        Assert.assertEquals(FORMERR, reply.rcode());
+        DnsMessage.WireRecord opt = reply.additionals().get(reply.additionals().size() - 1);
+        Assert.assertEquals(TYPE_OPT, opt.type());
+        Assert.assertEquals("no options, so no cookie", 0, opt.rdata().length);
+    }
 }

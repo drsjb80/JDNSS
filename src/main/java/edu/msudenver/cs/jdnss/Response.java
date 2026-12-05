@@ -96,6 +96,13 @@ class Response {
             return false;
         }
 
+        if (!q.isKnownType()) {
+            answerUnknownType(q.getTypeCode(), name);
+            addAuthorities();
+            addAdditionals();
+            return true;
+        }
+
         final ResolvedRecords resolvedRecords = resolveRecords(type, name);
         processResolvedRecords(resolvedRecords.name, type, resolvedRecords.records);
 
@@ -157,6 +164,20 @@ class Response {
             header.incrementAdditionalCount();
         }
         header.build();
+    }
+
+    /*
+    RFC 3597: we can't hold records of a type we don't recognize, so the
+    answer is "no data" for a name that exists, or NXDOMAIN if it doesn't.
+    Either way the SOA goes in the authority section, as for any other
+    negative answer.
+    */
+    private void answerUnknownType(final int typeCode, final String name) {
+        logger.debug("No records of unrecognized type " + typeCode + " for " + name);
+        noResourceRecord();
+        if (!nameHasAnyRecords(name)) {
+            header.markNameError();
+        }
     }
 
     private void noResourceRecord() {

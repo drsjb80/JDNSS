@@ -348,6 +348,33 @@ public class ResponseTest {
         Assert.assertTrue(containsIpv4(result, 192, 168, 1, 12));
     }
 
+    // RFC 3597: a type we don't recognize (65 = HTTPS) has no records here.
+    @Test
+    public void unknownTypeForExistingNameIsNoData() {
+        final Query unknownType = new Query(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name(ZONE_NAME).u16(65).u16(1).toByteArray());
+        unknownType.parseQueries("");
+
+        final byte[] result = new Response(unknownType, true).getBytes();
+
+        Assert.assertEquals(0, unsignedByte(result[3]) & 0x0f);   // NOERROR
+        Assert.assertEquals(0, readUInt16(result, 6));            // no answers
+        Assert.assertEquals(1, readUInt16(result, 8));            // the SOA
+        Assert.assertEquals("question echoes type 65", 65, readUInt16(result, 12 + 10));
+    }
+
+    @Test
+    public void unknownTypeForMissingNameIsNxdomain() {
+        final Query unknownType = new Query(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name("nothere." + ZONE_NAME).u16(65).u16(1).toByteArray());
+        unknownType.parseQueries("");
+
+        final byte[] result = new Response(unknownType, true).getBytes();
+
+        Assert.assertEquals(3, unsignedByte(result[3]) & 0x0f);   // NXDOMAIN
+        Assert.assertEquals(1, readUInt16(result, 8));
+    }
+
     private static BindZone createTestZone() {
         return createZone(ZONE_NAME);
     }

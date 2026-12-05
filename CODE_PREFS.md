@@ -28,7 +28,7 @@ This file is for recording coding preferences, style choices, and project conven
 - Unit test coverage target: 90%
 
 ## Git
-- Always create a git hook that prompts for permission for commits over 10K.
+- Always create a git hook that prompts for permission before committing any file over 32K (`.githooks/pre-commit`, enabled with `git config core.hooksPath .githooks`).
 
 ## Error Handling
 

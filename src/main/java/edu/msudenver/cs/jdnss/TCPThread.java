@@ -9,7 +9,9 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 
-class TCPThread implements Runnable {
+// final: the constructor validates its arguments and throws, and a subclass
+// could otherwise capture a half-built instance (SpotBugs CT_CONSTRUCTOR_THROW).
+final class TCPThread implements Runnable {
     /*
     RFC 7766 section 6.2.3: servers should time out idle TCP connections,
     on the order of seconds.  Without a limit, a client that connects and

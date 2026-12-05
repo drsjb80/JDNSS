@@ -13,7 +13,8 @@ class OPTRR {
     private static final int OPT_TYPE_CODE = 41;
     private static final int CLIENT_COOKIE_LENGTH = 8;
     private static final int COOKIE_OPTION_CODE = 10;
-    private static final int EDNS0_CHAIN_OPTION_CODE = 12;
+    private static final int OUR_UDP_PAYLOAD = 1232; // DNS Flag Day 2020
+    private static final int DO_BIT = 0x8000;
 
     @Getter private boolean DNSSEC;
     @Getter private boolean cookie;
@@ -24,10 +25,10 @@ class OPTRR {
     private byte version;
     private int flags;
     private int optionCode;
-    @Getter private int optionLength;
+    private int optionLength;
+    private int cookieLength; // the COOKIE option's own length, whatever options follow it
     @Getter private byte[] clientCookie;
     @Getter private byte[] serverCookie;
-    private byte[] original;
 
     /*
     If a query message with more than one
@@ -42,7 +43,6 @@ class OPTRR {
     OPTRR(byte[] bytes) {
         logger.traceEntry();
         assert bytes[0] == ROOT_LABEL;
-        original = Arrays.copyOfRange(bytes, 0, bytes.length);
 
         int location = 1;
 
@@ -69,8 +69,6 @@ class OPTRR {
         switch (optionCode) {
             case COOKIE_OPTION_CODE:
                 return parseCookieOption(bytes, location);
-            case EDNS0_CHAIN_OPTION_CODE:
-                return parseChainOption(bytes, location);
             default:
                 return location + optionLength;
         }
@@ -78,6 +76,7 @@ class OPTRR {
 
     private int parseCookieOption(final byte[] bytes, int location) {
         cookie = true;
+        cookieLength = optionLength;
         final int optionEnd = location + optionLength;
         clientCookie = Arrays.copyOfRange(bytes, location, location + CLIENT_COOKIE_LENGTH);
         location += CLIENT_COOKIE_LENGTH;
@@ -87,12 +86,6 @@ class OPTRR {
         }
 
         return optionEnd;
-    }
-
-    private int parseChainOption(final byte[] bytes, int location) {
-        location += optionLength;
-        original = Arrays.copyOfRange(bytes, 0, bytes.length);
-        return location;
     }
 
     private int parseHeader(byte[] bytes, int location) {
@@ -129,33 +122,38 @@ class OPTRR {
     */
     boolean hasFormErr(){
         if (isCookie()) {
-            return this.getOptionLength() < 8
-                    || (this.getOptionLength() > 8 && this.getOptionLength() < 16)
-                    || this.getOptionLength() > 40;
+            return cookieLength < 8
+                    || (cookieLength > 8 && cookieLength < 16)
+                    || cookieLength > 40;
         } else {
             return false;
         }
     }
 
-    byte[] getBytes(){
-        if (isCookie()) {
-            byte a[] = {(byte) 0x00};
-            a = Utils.combine(a, Utils.getTwoBytes(this.type, 2));
-            a = Utils.combine(a, Utils.getTwoBytes(this.payloadSize, 2));
-            a = Utils.combine(a, this.extendedrcode);
-            a = Utils.combine(a, this.version);
-            a = Utils.combine(a, Utils.getTwoBytes(this.flags, 2));
-            a = Utils.combine(a, Utils.getTwoBytes(this.rdLength, 2));
-            a = Utils.combine(a, Utils.getTwoBytes(this.optionCode, 2));
-            a = Utils.combine(a, Utils.getTwoBytes(this.optionLength, 2));
-            a = Utils.combine(a, this.clientCookie);
-            a = Utils.combine(a, this.serverCookie);
-            return a;
-        } else {
-            return original;
+    /**
+     * The OPT record for our reply.  It is built fresh rather than copied
+     * from the request: flags we don't know must be zero in a reply (RFC
+     * 6891 section 6.1.4), options we don't know are ignored rather than
+     * echoed (section 6.1.2), and the UDP size is ours, not the client's.
+     * The DO bit is copied back, as RFC 3225 requires.
+     */
+    byte[] getBytes() {
+        byte[] options = new byte[0];
+        if (isCookie() && serverCookie != null) {
+            options = Utils.combine(Utils.getTwoBytes(COOKIE_OPTION_CODE, 2),
+                    Utils.getTwoBytes(clientCookie.length + serverCookie.length, 2));
+            options = Utils.combine(options, Utils.combine(clientCookie, serverCookie));
         }
-    }
 
+        byte[] a = {(byte) ROOT_LABEL};
+        a = Utils.combine(a, Utils.getTwoBytes(OPT_TYPE_CODE, 2));
+        a = Utils.combine(a, Utils.getTwoBytes(OUR_UDP_PAYLOAD, 2));
+        a = Utils.combine(a, (byte) 0); // extended RCODE
+        a = Utils.combine(a, (byte) 0); // EDNS version
+        a = Utils.combine(a, Utils.getTwoBytes(DNSSEC ? DO_BIT : 0, 2));
+        a = Utils.combine(a, Utils.getTwoBytes(options.length, 2));
+        return Utils.combine(a, options);
+    }
 
     /*
      Modifies an OPTRR by creating a new server cookie
@@ -175,7 +173,5 @@ class OPTRR {
         }
 
         this.serverCookie = sCookie.getBytes();
-        this.optionLength = (serverCookie.length + clientCookie.length);
-        this.rdLength = (optionLength + 4);
     }
 }

@@ -49,9 +49,43 @@ public class OPTRRTest {
     }
 
 
+    /** Our reply's OPT: root name, type 41, UDP size 1232, rcode/version 0, the given flags and data. */
+    private static byte[] replyOpt(final int flags, final byte[] options) {
+        return Utils.combine(new byte[] {0, 0, 41, 0x04, (byte) 0xd0, 0, 0,
+                (byte) (flags >> 8), (byte) flags,
+                (byte) (options.length >> 8), (byte) options.length}, options);
+    }
+
     @Test
-    public void getBytesTest(){
-        Assert.assertArrayEquals(bytes, optrr.getBytes());
+    public void replyCarriesTheCookiesAndDoBitButOurOwnUdpSize() throws Exception {
+        optrr.createServerCookie("/192.0.2.1");
+        byte[] option = Utils.combine(new byte[] {0, 10, 0, 16},
+                Utils.combine(cookie, optrr.getServerCookie()));
+
+        Assert.assertArrayEquals(replyOpt(0x8000, option), optrr.getBytes());
+    }
+
+    @Test
+    public void unknownFlagsAndOptionsAreNotEchoed() {
+        // RFC 6891: flags we don't know must be zero in the reply (6.1.4) and
+        // options we don't know are ignored (6.1.2), not sent back.
+        byte[] request = {0, 0, 41, 0x10, 0, 0, 0, 0x00, 0x40, 0, 6,
+                0, 100, 0, 2, (byte) 0xab, (byte) 0xcd};
+
+        Assert.assertArrayEquals(replyOpt(0, new byte[0]), new OPTRR(request).getBytes());
+    }
+
+    @Test
+    public void cookieIsFoundAmongOtherOptions() {
+        // An unknown option after the cookie must not hide it or change how
+        // its length is checked.
+        byte[] request = Utils.combine(new byte[] {0, 0, 41, 0x10, 0, 0, 0, 0, 0, 0, 18,
+                0, 10, 0, 8}, Utils.combine(cookie, new byte[] {0, 100, 0, 2, 1, 2}));
+        OPTRR opt = new OPTRR(request);
+
+        Assert.assertTrue(opt.isCookie());
+        Assert.assertArrayEquals(cookie, opt.getClientCookie());
+        Assert.assertFalse(opt.hasFormErr());
     }
 
     @Test

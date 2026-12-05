@@ -312,14 +312,12 @@ expect_text "EDNS: version: 0"
 finish
 
 begin "unknown EDNS flag is not echoed back (RFC 6891 section 6.1.4)"
-known_bug "the client's OPT record is copied into the reply"
 ask "$AUTH_PORT" test.com A +ednsflags=0x40
 expect_status NOERROR
 expect_no_text "MBZ"
 finish
 
 begin "unknown EDNS option is ignored, not echoed (RFC 6891 section 6.1.2)"
-known_bug "the client's OPT record is copied into the reply"
 ask "$AUTH_PORT" test.com A +ednsopt=100:abcd
 expect_status NOERROR
 expect_no_text "OPT=100"

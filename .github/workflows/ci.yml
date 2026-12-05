@@ -27,6 +27,11 @@ jobs:
       - name: Build and test
         run: mvn -B verify
 
+      - name: System tests (real servers, checked with dig)
+        run: |
+          command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
+          scripts/system-test.sh
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7

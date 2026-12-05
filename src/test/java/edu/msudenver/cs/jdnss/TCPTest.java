@@ -103,6 +103,14 @@ public class TCPTest {
         }
     }
 
+    @Test
+    public void listenRejectsAnUnknownListenerType() {
+        UncheckedIOException e = Assert.assertThrows(UncheckedIOException.class,
+                () -> TCP.listen(new String[] {"SCTP", "127.0.0.1", "0"}));
+
+        Assert.assertTrue(e.getMessage(), e.getMessage().contains("SCTP"));
+    }
+
     @Test(timeout = 5000) // only turns a hang into a failure
     public void shutdownStopsTheAcceptLoop() throws Exception {
         setJargField("once", false);

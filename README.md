@@ -124,6 +124,22 @@ Security notes:
 * Iterative resolution uses IPv4 only for now, and there is no cache yet, so
   every question starts again at the root.
 
+## System tests
+
+`scripts/system-test.sh` starts the real JDNSS and JDNSSResolver on
+loopback ports and checks their replies with dig: answers, NXDOMAIN and
+NODATA, TCP, EDNS, DNS cookies, the resolver's refusals and allow list, and
+that a busy port stops startup. It needs only Java and dig, not the
+Internet.
+
+> mvn -B package -DskipTests && scripts/system-test.sh
+
+Add `--live` to also resolve real names starting at the root servers.
+
+Checks follow the RFCs. Behavior that is known to be wrong is marked
+`known_bug` in the script and reported as XFAIL without failing the run; if
+one starts passing it is reported as XPASS, so the mark can be removed.
+
 ## DNS over HTTPS
 
 JDNSS listens on the /dns-query endpoint for HTTPS bindings.

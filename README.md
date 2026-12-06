@@ -159,9 +159,10 @@ questions about it.
 
 Then, from any machine on the same network:
 
-> dns-sd -G v4 lab3.local         (macOS)
-> avahi-resolve -4 -n lab3.local  (Linux)
+> dns-sd -G v4v6 lab3.local       (macOS)
+> avahi-resolve -n lab3.local     (Linux)
 > dig @224.0.0.251 -p 5353 lab3.local
+> dig -6 @ff02::fb%13 -p 5353 lab3.local AAAA   (13: the interface's number)
 > ping lab3.local
 
 It can also advertise a service, so it shows up in service browsers
@@ -199,6 +200,15 @@ What it does, in order:
    of zero, so other machines forget the name at once instead of two
    minutes later (section 10.1).
 
+It works over IPv4 and IPv6, whichever the interface has. RFC 6762
+section 20 treats them as two separate networks that happen to share the
+wire, and asks a host with both to take part in both. JDNSSmDNS opens a
+socket for each (224.0.0.251 and FF02::FB, both on port 5353), with its
+own receiving thread, and uses the same name and records on both
+(section 14 allows that): `DualStackSender` sends every multicast to both
+groups, and a direct reply on the family it was asked on. If IPv6 can't be
+used, as in many containers, it carries on over IPv4 and says so.
+
 Everything except receiving runs on one thread (`EventLoop`): packets and
 timers are handled one at a time, so the host's state needs no locks.
 Three classes share the work: `MdnsHost` claims and defends the name,
@@ -213,7 +223,7 @@ when, how and whether to send it.
   service to advertise. Without `--serviceType` there is none.
 * `--interfaceName` picks the network interface, such as `en0`. The default
   is the first one that is up, isn't loopback, can multicast and has an
-  IPv4 address. The answers are that interface's addresses.
+  IPv4 address. The answers are that interface's addresses, IPv4 and IPv6.
 * It shares port 5353 with the machine's own mDNS daemon (mDNSResponder or
   Avahi), so no root access or configuration is needed.
 * Replies have no question section and no error codes: a host that
@@ -253,11 +263,11 @@ when, how and whether to send it.
 * Queries from off the local link are ignored (RFC 6762 section 11).
 * After fifteen conflicts within ten seconds it waits five seconds between
   tries, so a bug or an attacker can't make it flood the network.
-* One service at a time. Not yet: IPv6 multicast.
+* One service at a time.
 
 `scripts/mdns-live-check.sh` starts JDNSSmDNS and checks it the way other
-programs would see it: the machine's own mDNS software and dig find the
-name and the service, stopping it makes both disappear at once, and a name another
+programs would see it: the machine's own mDNS software and dig (over IPv4
+and IPv6) find the name and the service, stopping it makes both disappear at once, and a name another
 host already owns (played by `scripts/mdns-defender.py`) is given up for
 the next one. It needs a real network, so it isn't part of CI.
 

@@ -1,6 +1,8 @@
 package edu.msudenver.cs.jdnss;
 
+import org.junit.After;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -19,6 +21,22 @@ import static org.mockito.Mockito.when;
 public class TCPTest {
 
     private static class ExitCalled extends RuntimeException {
+    }
+
+    // Some tests turn on "answer once and exit".  Each test starts with it
+    // off and puts it back afterwards: a listener left in that mode calls
+    // System.exit and ends the whole test run.
+    private Object originalOnce;
+
+    @Before
+    public void startWithOnceOff() throws Exception {
+        originalOnce = getJargField("once");
+        setJargField("once", false);
+    }
+
+    @After
+    public void restoreOnce() throws Exception {
+        setJargField("once", originalOnce);
     }
 
     private static class TestTCP extends TCP {
@@ -121,6 +139,12 @@ public class TCPTest {
         tcp.join();
 
         Assert.assertFalse(tcp.isAlive());
+    }
+
+    private static Object getJargField(final String fieldName) throws Exception {
+        Field field = jdnssArgs.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return field.get(JDNSS.jargs);
     }
 
     private static void setJargField(final String fieldName, final Object value) throws Exception {

@@ -72,14 +72,24 @@ final class JDNSSResolver {
                 settings.maxConcurrent());
     }
 
-    /** Forward if forwarders were given; otherwise resolve from the root servers. */
+    /**
+     * Forward if forwarders were given; otherwise resolve from the root
+     * servers.  Either way, answers are cached unless the cache size is 0.
+     */
     static Resolver buildResolver(final ResolverSettings settings) {
         UpstreamTransport transport = new NetworkUpstreamTransport(settings.upstreamTimeoutMillis());
+        Resolver resolver;
         if (settings.forwarders().isEmpty()) {
             logger.info("No forwarders given: resolving iteratively from the root servers");
-            return new IterativeResolver(transport);
+            resolver = new IterativeResolver(transport);
+        } else {
+            resolver = new Forwarder(settings.forwarders(), transport);
         }
-        return new Forwarder(settings.forwarders(), transport);
+
+        if (0 == settings.cacheSize()) {
+            return resolver;
+        }
+        return new CachingResolver(resolver, settings.cacheSize());
     }
 
     private static void start(final ResolverSettings settings) {

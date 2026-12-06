@@ -315,4 +315,29 @@ public class DnsMessageTest {
 
         Assert.assertEquals(0x80000000L, DnsMessage.parse(message).additionals().get(0).ttl());
     }
+
+    @Test
+    public void ttlsCountDownInEverySectionButNeverBelowZero() throws Exception {
+        // A cached answer is served with each TTL reduced by its age in the
+        // cache (RFC 1035 section 3.2.1).  The OPT record's "TTL" holds
+        // EDNS flags, not a time, so it is left alone.
+        byte[] message = new WireBytes().header(7, 0x8180, 1, 1, 1, 2)
+                .name("a.test").u16(1).u16(1)
+                .name("a.test").u16(1).u16(1).u32(300).u16(4).u32(0x01020304)
+                .name("test").u16(2).u16(1).u32(50).u16(2).u16(0xc000 | 12)
+                .name("ns.test").u16(1).u16(1).u32(30).u16(4).u32(0x05060708)
+                .u8(0).u16(41).u16(1232).u32(0x8000).u16(0).toByteArray();
+        DnsMessage original = DnsMessage.parse(message);
+
+        DnsMessage aged = original.withTtlsReducedBy(40);
+
+        Assert.assertEquals(260, aged.answers().get(0).ttl());
+        Assert.assertEquals(10, aged.authorities().get(0).ttl());
+        Assert.assertEquals("not below zero", 0, aged.additionals().get(0).ttl());
+        Assert.assertEquals("OPT untouched", 0x8000, aged.additionals().get(1).ttl());
+        Assert.assertEquals(original.rcode(), aged.rcode());
+        Assert.assertEquals(original.flags(), aged.flags());
+        Assert.assertEquals(1, aged.questions().size());
+        Assert.assertEquals("the original is unchanged", 300, original.answers().get(0).ttl());
+    }
 }

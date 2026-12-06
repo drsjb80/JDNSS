@@ -406,6 +406,17 @@ expect_no_flag aa
 expect_count ANSWER 2
 finish
 
+# JDNSS always answers with TTL 86400, so an answer whose TTL has counted
+# down came from the resolver's cache.  Waiting is the only way to see it,
+# so this one check sleeps, briefly.
+begin "cached answer: its TTL counts down"
+ask "$RESOLVER_PORT" www.test.com A
+sleep 2
+ask "$RESOLVER_PORT" www.test.com A
+expect_status NOERROR
+expect_text "^www\.test\.com\.[[:space:]]+8639[0-8][[:space:]]+IN[[:space:]]+A"
+finish
+
 begin "forwarded NXDOMAIN keeps the SOA"
 ask "$RESOLVER_PORT" nope.test.com A
 expect_status NXDOMAIN

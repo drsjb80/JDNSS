@@ -100,9 +100,23 @@ Argument            | Use
 --IPaddresses       | Where to listen, UDP and TCP only (default: UDP@127.0.0.1@53,TCP@127.0.0.1@53).
 --maxConcurrent=#   | The most lookups in progress at once; more get SERVFAIL immediately (default: 100).
 --upstreamTimeout=# | Milliseconds to wait for each upstream server (default: 2000).
+--cacheSize=#       | The most answers kept in the cache; 0 turns it off (default: 10000).
 --serverSecret      | DNS cookie secret, as for JDNSS.
 
 Lists can be comma separated or given by repeating the option.
+
+Answers are cached, so a question asked again is answered without going
+upstream:
+
+* An answer is kept until its shortest-lived record's TTL runs out, and at
+  most a day. It is served with its TTLs reduced by the time it has spent in
+  the cache.
+* "No such name" and "no such data" are kept for the smaller of the SOA
+  record's TTL and its MINIMUM field (RFC 2308), and at most three hours.
+  Without an SOA they aren't kept.
+* Failures (SERVFAIL) are never kept, so a server that recovers is asked
+  again at once.
+* When the cache is full, the answer used least recently is dropped.
 
 Security notes:
 
@@ -111,7 +125,7 @@ Security notes:
 * Each upstream query uses a random ID and a fresh socket (random source
   port), and replies are accepted only if their ID and question match.
 * ANY, AXFR and IXFR queries are refused, and so are queries without the
-  RD (recursion desired) bit, since there is no cache to answer from.
+  RD (recursion desired) bit.
 * DNSSEC records are passed through for clients that ask (DO bit), but the
   resolver does not validate them and never sets AD.
 * When resolving from the root, a server's word is taken only for names in
@@ -121,8 +135,11 @@ Security notes:
 * One client question costs at most 32 upstream queries, follows at most 8
   CNAMEs, and nests name-server lookups at most 4 deep, so a malicious zone
   can't turn the resolver against other servers (NXNSAttack, CVE-2020-12662).
-* Iterative resolution uses IPv4 only for now, and there is no cache yet, so
-  every question starts again at the root.
+* Each cached answer is used only for the question it answered. Extra
+  records that came with it, such as name server addresses, are never used
+  to answer other questions: trusting them that way is how caches get
+  poisoned.
+* Iterative resolution uses IPv4 only for now.
 
 ## System tests
 

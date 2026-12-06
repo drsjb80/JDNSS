@@ -20,6 +20,8 @@ class ResolverArgs {
     int maxConcurrent = 100;
     /** How long to wait for one upstream server, in milliseconds. */
     int upstreamTimeout = 2000;
+    /** The most answers kept in the cache; 0 turns the cache off. */
+    int cacheSize = 10_000;
     JDNSSLogLevels logLevel = JDNSSLogLevels.ERROR;
     String serverSecret;
     boolean help;

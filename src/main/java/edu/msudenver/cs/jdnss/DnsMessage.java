@@ -104,6 +104,11 @@ final class DnsMessage {
             return rdata.clone();
         }
 
+        /** This record with its TTL reduced by seconds, but not below zero. */
+        WireRecord withTtlReducedBy(final long seconds) {
+            return new WireRecord(name, type, rrclass, Math.max(0, ttl - seconds), rdata);
+        }
+
         byte[] toBytes() {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             out.write(name, 0, name.length);
@@ -145,6 +150,30 @@ final class DnsMessage {
                                final List<WireRecord> authorities) {
         return new DnsMessage(0, QR_BIT | (rcode & RCODE_MASK), new ArrayList<>(),
                 new ArrayList<>(answers), new ArrayList<>(authorities), new ArrayList<>());
+    }
+
+    /**
+     * A copy of this message as it should be served seconds after it was
+     * received: every record's TTL reduced by that much, but not below
+     * zero (RFC 1035 section 3.2.1).  The OPT record is left alone: its
+     * "TTL" holds EDNS flags, not a time.
+     */
+    DnsMessage withTtlsReducedBy(final long seconds) {
+        return new DnsMessage(id, flags, new ArrayList<>(questions),
+                reduceTtls(answers, seconds), reduceTtls(authorities, seconds),
+                reduceTtls(additionals, seconds));
+    }
+
+    private static List<WireRecord> reduceTtls(final List<WireRecord> records, final long seconds) {
+        List<WireRecord> reduced = new ArrayList<>();
+        for (WireRecord record : records) {
+            if (TYPE_OPT == record.type()) {
+                reduced.add(record);
+            } else {
+                reduced.add(record.withTtlReducedBy(seconds));
+            }
+        }
+        return reduced;
     }
 
     /**

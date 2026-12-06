@@ -49,13 +49,24 @@ public class JDNSSResolverTest {
         return JDNSSResolver.buildResolver(ResolverSettings.from(args));
     }
 
+    /** The resolver behind the cache. */
+    private static Resolver behindTheCache(final Resolver resolver) {
+        Assert.assertTrue("answers are cached", resolver instanceof CachingResolver);
+        return ((CachingResolver) resolver).upstream();
+    }
+
     @Test
     public void withoutForwardersTheResolverIteratesFromTheRoot() {
-        Assert.assertTrue(resolverFor() instanceof IterativeResolver);
+        Assert.assertTrue(behindTheCache(resolverFor()) instanceof IterativeResolver);
     }
 
     @Test
     public void withForwardersTheResolverForwards() {
-        Assert.assertTrue(resolverFor("--forwarders=9.9.9.9") instanceof Forwarder);
+        Assert.assertTrue(behindTheCache(resolverFor("--forwarders=9.9.9.9")) instanceof Forwarder);
+    }
+
+    @Test
+    public void aCacheSizeOfZeroMeansNoCache() {
+        Assert.assertTrue(resolverFor("--forwarders=9.9.9.9", "--cacheSize=0") instanceof Forwarder);
     }
 }

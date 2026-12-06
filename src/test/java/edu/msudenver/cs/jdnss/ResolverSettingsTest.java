@@ -37,6 +37,7 @@ public class ResolverSettingsTest {
         Assert.assertFalse(settings.allowList().allows(IpLiteral.parse("192.0.2.1")));
         Assert.assertEquals(100, settings.maxConcurrent());
         Assert.assertEquals(2000, settings.upstreamTimeoutMillis());
+        Assert.assertEquals(10_000, settings.cacheSize());
     }
 
     @Test
@@ -102,15 +103,22 @@ public class ResolverSettingsTest {
     public void rejectsNonPositiveLimits() {
         errorFor("--forwarders=9.9.9.9", "--maxConcurrent=0");
         errorFor("--forwarders=9.9.9.9", "--upstreamTimeout=0");
+        errorFor("--forwarders=9.9.9.9", "--cacheSize=-1");
+    }
+
+    @Test
+    public void aCacheSizeOfZeroTurnsTheCacheOff() {
+        Assert.assertEquals(0, settingsFor("--cacheSize=0").cacheSize());
     }
 
     @Test
     public void readsLimits() {
         ResolverSettings settings = settingsFor("--forwarders=9.9.9.9",
-                "--maxConcurrent=7", "--upstreamTimeout=1500");
+                "--maxConcurrent=7", "--upstreamTimeout=1500", "--cacheSize=42");
 
         Assert.assertEquals(7, settings.maxConcurrent());
         Assert.assertEquals(1500, settings.upstreamTimeoutMillis());
+        Assert.assertEquals(42, settings.cacheSize());
     }
 
     @Test

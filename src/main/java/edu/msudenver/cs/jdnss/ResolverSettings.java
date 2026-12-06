@@ -19,10 +19,11 @@ import java.util.List;
  * @param allowList             the clients the resolver will answer
  * @param maxConcurrent         the most lookups in flight at once
  * @param upstreamTimeoutMillis how long to wait for each upstream server
+ * @param cacheSize             the most answers cached; 0 for no cache
  */
 record ResolverSettings(List<String> listeners, List<InetSocketAddress> forwarders,
                         ClientAllowList allowList, int maxConcurrent,
-                        int upstreamTimeoutMillis) {
+                        int upstreamTimeoutMillis, int cacheSize) {
 
     private static final String[] DEFAULT_LISTENERS = {"UDP@127.0.0.1@53", "TCP@127.0.0.1@53"};
     private static final String[] DEFAULT_ALLOW = {"127.0.0.0/8", "::1/128"};
@@ -54,9 +55,12 @@ record ResolverSettings(List<String> listeners, List<InetSocketAddress> forwarde
 
         requirePositive(args.maxConcurrent, "--maxConcurrent");
         requirePositive(args.upstreamTimeout, "--upstreamTimeout");
+        if (args.cacheSize < 0) {
+            throw new IllegalArgumentException("--cacheSize must be 0 (no cache) or more");
+        }
 
         return new ResolverSettings(listeners, forwarders, allowList,
-                args.maxConcurrent, args.upstreamTimeout);
+                args.maxConcurrent, args.upstreamTimeout, args.cacheSize);
     }
 
     /** Each value may itself be a comma-separated list. */

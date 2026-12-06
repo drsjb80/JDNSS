@@ -161,10 +161,8 @@ final class Query {
             return;
         }
 
-        // A query asks at least one question and carries no answer or
-        // authority records.
-        if (header.getNumQuestions() == 0 || !message.answers().isEmpty()
-                || !message.authorities().isEmpty()) {
+        // A query carries no answer or authority records.
+        if (!message.answers().isEmpty() || !message.authorities().isEmpty()) {
             header.markFormatError();
             return;
         }
@@ -179,6 +177,17 @@ final class Query {
         }
 
         parseAdditionalRecords(message.additionals(), clientIPaddress);
+
+        // No question at all is a format error, except for a query that
+        // only asks for a server cookie (RFC 7873 section 5.4, above).
+        // A malformed cookie has already been marked FORMERR.
+        if (header.getNumQuestions() == 0 && !isCookieOnly()) {
+            header.markFormatError();
+        }
+    }
+
+    private boolean isCookieOnly() {
+        return optrr != null && optrr.isCookie();
     }
 
     private int parseQuestion(final int location, final int questionIndex) {

@@ -361,6 +361,19 @@ expect_status FORMERR
 expect_count ANSWER 0
 finish
 
+# A query with no question, just a cookie, asks for a server cookie.  dig
+# sends one with +header-only, which older versions (9.10) don't have.
+if dig +header-only -v 2>&1 | grep -q "Invalid option"; then
+    echo "skip  cookie-only query (this dig has no +header-only)"
+else
+    begin "cookie-only query: NOERROR and a server cookie (RFC 7873 section 5.4)"
+    ask "$AUTH_PORT" +header-only +ednsopt=10:0102030405060708
+    expect_status NOERROR
+    expect_count QUERY 0
+    expect_text "COOKIE: 0102030405060708[0-9a-f]{16}"
+    finish
+fi
+
 begin "a second server on a port in use exits with status 1"
 java -jar "$JAR" --IPaddresses="UDP@127.0.0.1@$AUTH_PORT" test.com >"$LOG_DIR/second.log" 2>&1 &
 second=$!

@@ -214,6 +214,66 @@ public class RequestValidationTest {
         Assert.assertTrue(reply.answers().isEmpty());
     }
 
+    // ---- a query for a server cookie alone (RFC 7873 section 5.4) ----
+
+    private static final int OPTION_COOKIE = 10;
+    private static final byte[] CLIENT_COOKIE = {1, 2, 3, 4, 5, 6, 7, 8};
+
+    /** A query with no question, and an OPT record holding {@code options}. */
+    private static byte[] noQuestionWithOpt(final byte[] options) {
+        return new WireBytes().header(0x4242, 0, 0, 0, 0, 1)
+                .bytes(opt(0, options)).toByteArray();
+    }
+
+    /** The data of the COOKIE option in {@code opt}'s RDATA, or null. */
+    private static byte[] cookieIn(final DnsMessage.WireRecord opt) {
+        byte[] rdata = opt.rdata();
+        int at = 0;
+        while (at + 4 <= rdata.length) {
+            int code = ((rdata[at] & 0xff) << 8) | (rdata[at + 1] & 0xff);
+            int length = ((rdata[at + 2] & 0xff) << 8) | (rdata[at + 3] & 0xff);
+            if (OPTION_COOKIE == code) {
+                return java.util.Arrays.copyOfRange(rdata, at + 4, at + 4 + length);
+            }
+            at += 4 + length;
+        }
+        return null;
+    }
+
+    @Test
+    public void aCookieOnlyQueryGetsAServerCookie() throws Exception {
+        // No question, just a client cookie: the reply is NOERROR with no
+        // records, and a COOKIE option with the client cookie and a server
+        // cookie the client can use from now on.
+        byte[] options = new WireBytes().u16(OPTION_COOKIE).u16(CLIENT_COOKIE.length)
+                .bytes(CLIENT_COOKIE).toByteArray();
+
+        DnsMessage reply = reply(noQuestionWithOpt(options));
+
+        Assert.assertEquals(NOERROR, reply.rcode());
+        Assert.assertTrue(reply.questions().isEmpty());
+        Assert.assertTrue(reply.answers().isEmpty());
+        Assert.assertTrue(reply.authorities().isEmpty());
+        byte[] cookie = cookieIn(optIn(reply));
+        Assert.assertNotNull("a COOKIE option", cookie);
+        Assert.assertTrue("client and server cookie", cookie.length >= 16);
+        Assert.assertArrayEquals(CLIENT_COOKIE, java.util.Arrays.copyOf(cookie, 8));
+    }
+
+    @Test
+    public void noQuestionAndAnOptWithoutACookieGetsFormerr() throws Exception {
+        Assert.assertEquals(FORMERR, reply(noQuestionWithOpt(new byte[0])).rcode());
+    }
+
+    @Test
+    public void aCookieOnlyQueryWithAMalformedCookieGetsFormerr() throws Exception {
+        // 12 bytes: longer than a client cookie, too short for a server one.
+        byte[] options = new WireBytes().u16(OPTION_COOKIE).u16(12)
+                .bytes(new byte[12]).toByteArray();
+
+        Assert.assertEquals(FORMERR, reply(noQuestionWithOpt(options)).rcode());
+    }
+
     @Test
     public void aQueryWithAnAnswerSectionGetsFormerr() throws Exception {
         byte[] request = new WireBytes().header(0x4242, RD, 1, 1, 0, 0)

@@ -104,13 +104,18 @@ class Response {
         } else if (optRecord != null && optRecord.isBadVersion()) {
             // BADVERS: no records; our OPT record carries the error code.
             logger.debug("Answering BADVERS to an EDNS version we don't support");
+        } else if (0 == query.getQueries().length) {
+            // Query let this through only as a request for a server cookie
+            // (RFC 7873 section 5.4): nothing to answer, and our OPT record
+            // carries the cookie.
+            logger.debug("Answering a query for a server cookie alone");
         } else if (isZoneTransfer(query.getQueries()[0])) {
             // JDNSS leaves zone transfers out on purpose.  A plain REFUSED
             // says so; answering the question normally would send a lone
             // SOA, which looks like a transfer that starts and never ends.
             header.markRefused();
         } else {
-            // Query has checked that there is exactly one question.
+            // Query has checked that there is exactly one question here.
             processQuery(query.getQueries()[0]);
         }
 

@@ -141,7 +141,6 @@ class JDNSS {
         switch(parts[0]) {
             case "TCP": case "TLS": TCP.listen(parts).start(); break;
             case "UDP": new UDP(parts).start(); break;
-            case "MC": new MC(parts).start(); break;
             case "HTTPS": new HTTPS(parts); break;
             default:
                 logger.error("Invalid IP address specification");

@@ -40,23 +40,6 @@ class UDPThread implements Runnable
         this.port = port;
         this.address = address;
         this.handler = handler;
-
-        /*
-        if (socket instanceof MulticastSocket)
-        {
-            port = 5353;
-
-            try
-            {
-                address = InetAddress.getByName("224.0.0.251");
-            }
-            catch (UnknownHostException uhe)
-            {
-                logger.catching(uhe);
-                return;
-            }
-        }
-        */
     }
 
     /**

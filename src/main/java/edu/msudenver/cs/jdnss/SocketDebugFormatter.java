@@ -4,8 +4,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
-import java.net.MulticastSocket;
-import java.net.StandardSocketOptions;
 import java.util.Arrays;
 
 final class SocketDebugFormatter {
@@ -49,28 +47,6 @@ final class SocketDebugFormatter {
             s.append("isConnected() = ").append(dgs.isConnected());
         } catch (java.net.SocketException SE) {
             logger.catching(SE);
-            return null;
-        }
-
-        return s.toString();
-    }
-
-    static String toString(final MulticastSocket mcs) {
-        String socketDetails = toString((DatagramSocket) mcs);
-        if (socketDetails == null) {
-            return null;
-        }
-        StringBuilder s = new StringBuilder(socketDetails).append("\n");
-
-        try {
-            s.append("getNetworkInterface() = ")
-                    .append(mcs.getOption(StandardSocketOptions.IP_MULTICAST_IF))
-                    .append("\n");
-            s.append("getTimeToLive() = ").append(mcs.getTimeToLive()).append("\n");
-            s.append("getLoopbackMode() = ")
-                    .append(mcs.getOption(StandardSocketOptions.IP_MULTICAST_LOOP));
-        } catch (java.io.IOException ioe) {
-            logger.catching(ioe);
             return null;
         }
 

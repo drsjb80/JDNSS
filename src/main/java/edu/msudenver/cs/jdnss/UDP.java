@@ -12,7 +12,7 @@ import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
- * This class is used by UDP and for extended for MC queries.
+ * Listens for DNS queries over UDP and answers each one on a pool thread.
  */
 class UDP extends Thread
 {
@@ -21,7 +21,7 @@ class UDP extends Thread
     private final QueryHandler handler;
     private final Supplier<ExecutorService> poolFactory;
 
-    UDP() { // needed for MC subclass
+    UDP() { // for tests, which supply their own socket
         this.handler = new AuthoritativeQueryHandler();
         this.poolFactory = UDP::fixedSizePool;
     }
@@ -63,7 +63,7 @@ class UDP extends Thread
     }
 
     int packetSize() {
-        return this instanceof MC ? 1500 : 512;
+        return 512;
     }
 
     ExecutorService createThreadPool() {

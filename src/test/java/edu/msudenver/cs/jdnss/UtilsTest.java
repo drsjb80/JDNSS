@@ -5,7 +5,6 @@ import org.junit.Test;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
-import java.net.MulticastSocket;
 import java.net.SocketException;
 import java.util.AbstractMap;
 import java.util.Arrays;
@@ -458,38 +457,11 @@ public class UtilsTest
     }
 
     @Test
-    public void multicastSocketToStringIncludesMulticastFields() throws Exception
-    {
-        try (MulticastSocket socket = new MulticastSocket(0)) {
-            String rendered = SocketDebugFormatter.toString(socket);
-
-            Assert.assertNotNull(rendered);
-            Assert.assertTrue(rendered.contains("getNetworkInterface() = "));
-            Assert.assertTrue(rendered.contains("getTimeToLive() = "));
-            Assert.assertTrue(rendered.contains("getLoopbackMode() = "));
-        }
-    }
-
-    @Test
     public void datagramSocketToStringReturnsNullWhenSocketThrows() throws Exception {
         DatagramSocket socket = new DatagramSocket() {
             @Override
             public boolean getBroadcast() throws SocketException {
                 throw new SocketException("boom");
-            }
-        };
-
-        Assert.assertNull(SocketDebugFormatter.toString(socket));
-        socket.close();
-    }
-
-    @Test
-    public void multicastSocketToStringReturnsNullWhenSocketThrows() throws Exception
-    {
-        MulticastSocket socket = new MulticastSocket() {
-            @Override
-            public int getTimeToLive() throws java.io.IOException {
-                throw new java.io.IOException("boom");
             }
         };
 

@@ -45,7 +45,7 @@ arguments are as follows:
 
 Argument            | Use
 --------            | ---
---IPaddresses       | Where to listen in the form of "protocol@address@port" where protocol can be TLS, TCP, UDP, MC, and HTTPS.
+--IPaddresses       | Where to listen in the form of "protocol@address@port" where protocol can be TLS, TCP, UDP, and HTTPS.
 --threads=#         | The maximum number of threads to allow (default: 10).
 --keystoreFile      | The path to the file with the TLS or HTTPS keystore.
 --keystorePassword  | The password for the keystore.

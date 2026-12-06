@@ -14,7 +14,9 @@ import java.util.concurrent.Semaphore;
  *  1. the client must be on the allow list (no open resolver);
  *  2. the request must be a well-formed standard query with one question;
  *  3. class IN only; no ANY or zone transfers (amplification and abuse);
- *  4. recursion must be desired (we have no cache to answer from otherwise);
+ *  4. recursion must be desired: a query without it asks only for what
+ *     is already cached, which would show anyone what our clients have
+ *     been looking up ("cache snooping");
  *  5. a free slot under the concurrency limit, else SERVFAIL immediately.
  *
  * Thread safe: the fields are immutable or thread safe (Semaphore).

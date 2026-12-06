@@ -128,17 +128,6 @@ final class Query {
 
         for (int i = 0; i < header.getNumQuestions(); i++) {
             location = parseQuestion(location, i);
-
-            /*
-            ** Multicast DNS defines the top bit in the class field of a
-            ** DNS question as the unicast-response bit.  When this bit is
-            ** set in a question, it indicates that the querier is willing
-            ** to accept unicast replies in response to this specific
-            ** query, as well as the usual multicast responses.  These
-            ** questions requesting unicast responses are referred to as
-            ** "QU" questions, to distinguish them from the more usual
-            ** questions requesting multicast responses ("QM" questions).
-            */
         }
 
         /* For servers with DNS Cookies enabled, the QUERY opcode behavior is

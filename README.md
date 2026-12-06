@@ -151,8 +151,9 @@ Security notes:
 JDNSSmDNS answers "what is the address of lab3.local?" for every host on
 the local network, with no DNS server involved: the way printers, phones
 and laptops find each other (RFC 6762). It is a separate program, written
-to be read alongside the RFC; `MdnsResponder` holds the protocol's rules,
-each with the section it comes from.
+to be read alongside the RFC, and each rule names the section it comes
+from: `MdnsHost` claims and defends the name, and `MdnsResponder` answers
+questions about it.
 
 > java -cp target/jdnss-3.2.1.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
 
@@ -162,6 +163,28 @@ Then, from any machine on the same network:
 > avahi-resolve -4 -n lab3.local  (Linux)
 > dig @224.0.0.251 -p 5353 lab3.local
 > ping lab3.local
+
+What it does, in order:
+
+1. **Probes** (section 8.1): asks three times, a quarter second apart,
+   whether anyone already uses the name. If another host answers, the name
+   is taken, so it tries `lab3-2.local`, then `lab3-3.local`, and so on, and
+   says which name it ended up with. Two hosts probing for the same name
+   at the same moment settle it by comparing the addresses they propose
+   (section 8.2).
+2. **Announces** (section 8.3): once probing is unopposed, it tells the
+   whole network its records, twice, a second apart, and prints
+   `lab3.local is ours`.
+3. **Answers** questions about the name, and **defends** it: if another host
+   answers for the name with a different address, it probes again to
+   settle which of them keeps it (section 9).
+4. **Says goodbye** when stopped (Ctrl-C): its records again, with a TTL
+   of zero, so other machines forget the name at once instead of two
+   minutes later (section 10.1).
+
+Everything except receiving runs on one thread (`EventLoop`): packets and
+timers are handled one at a time, so the host's state needs no locks.
+
 
 * `--hostname` is the name to answer for; `.local` is added if it isn't
   there. The default is `jdnss`.
@@ -183,12 +206,16 @@ Then, from any machine on the same network:
   group, 224.0.0.251: a query sent to the host's own address may be
   delivered to the machine's mDNS daemon instead, which shares the port.
 * Queries from off the local link are ignored (RFC 6762 section 11).
-* Not yet: probing and announcing, conflict handling, IPv6 multicast and DNS-SD
-  service discovery.
+* After fifteen conflicts within ten seconds it waits five seconds between
+  tries, so a bug or an attacker can't make it flood the network.
+* Not yet: the random delays and rate limits for ordinary answers, IPv6
+  multicast and DNS-SD service discovery.
 
-`scripts/mdns-live-check.sh` starts JDNSSmDNS and looks its name up
-through this machine's own mDNS software, and with dig. It needs a real network, so it
-isn't part of CI.
+`scripts/mdns-live-check.sh` starts JDNSSmDNS and checks it the way other
+programs would see it: the machine's own mDNS software and dig find the
+name, stopping it makes the name disappear at once, and a name another
+host already owns (played by `scripts/mdns-defender.py`) is given up for
+the next one. It needs a real network, so it isn't part of CI.
 
 ## System tests
 

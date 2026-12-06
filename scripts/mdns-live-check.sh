@@ -13,9 +13,12 @@
 #   1. the system's mDNS software finds the name (dns-sd on macOS,
 #      avahi-resolve on Linux, with avahi-daemon running);
 #   2. dig finds it, as a plain DNS client (legacy unicast);
-#   3. stopping JDNSSmDNS says goodbye, so the system forgets the name at
-#      once (dns-sd only);
-#   4. a name another host already owns (scripts/mdns-defender.py, which
+#   3. the system's mDNS software finds the DNS-SD service JDNSSmDNS
+#      advertises, with its host and port (dns-sd, or avahi-browse);
+#   4. dig finds the service's SRV record;
+#   5. stopping JDNSSmDNS says goodbye, so the system forgets the name and
+#      the service at once (dns-sd only);
+#   6. a name another host already owns (scripts/mdns-defender.py, which
 #      needs python3) is given up for the next one.
 # Exit status: 0 if every check run passed, 1 otherwise.
 
@@ -23,6 +26,9 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 
 HOST="jdnss-check-$$"
+# A space, to check that it survives in an instance name (RFC 6763 section 4.3).
+INSTANCE="JDNSS check $$"
+SERVICE_PORT=8080
 SCRATCH=$(mktemp -d)
 PIDS=()
 trap 'kill ${PIDS[@]+"${PIDS[@]}"} 2>/dev/null; wait 2>/dev/null; rm -rf "$SCRATCH"' EXIT
@@ -50,21 +56,25 @@ fail() {
     FAILURES=$((FAILURES + 1))
 }
 
-# start_responder NAME LOG: starts JDNSSmDNS for NAME and waits until it
-# says which name it has claimed, after probing (about a second).  Sets
-# RESPONDER_PID.
+# start_responder NAME LOG [OPTION...]: starts JDNSSmDNS for NAME, with
+# any further options, and waits until it says which name it has claimed,
+# after probing (about a second).  Sets RESPONDER_PID.
 start_responder() {
-    java -cp "$JAR" edu.msudenver.cs.jdnss.JDNSSmDNS --hostname="$1" \
-        ${INTERFACE_ARG[@]+"${INTERFACE_ARG[@]}"} > "$2" 2>&1 &
+    local name=$1 log=$2
+    shift 2
+    java -cp "$JAR" edu.msudenver.cs.jdnss.JDNSSmDNS --hostname="$name" \
+        ${INTERFACE_ARG[@]+"${INTERFACE_ARG[@]}"} "$@" > "$log" 2>&1 &
     RESPONDER_PID=$!
     PIDS+=("$RESPONDER_PID")
     for _ in $(seq 1 50); do
-        if grep -q " is ours" "$2" || ! kill -0 "$RESPONDER_PID" 2>/dev/null; then
+        if grep -q " is ours" "$log" || ! kill -0 "$RESPONDER_PID" 2>/dev/null; then
             break
         fi
         sleep 0.2
     done
-    cat "$2"
+    # The service's " is ours" follows the host's at once.
+    sleep 0.2
+    cat "$log"
 }
 
 # check NAME ANSWER_FILE: passes if the answer gives one of the IPv4
@@ -80,7 +90,8 @@ check() {
     cat "$2" >&2
 }
 
-start_responder "$HOST" "$SCRATCH/mdns.log"
+start_responder "$HOST" "$SCRATCH/mdns.log" --serviceType=_http._tcp \
+    --servicePort="$SERVICE_PORT" --serviceName="$INSTANCE" --serviceText=path=/
 if ! grep -q "$HOST.local is ours" "$SCRATCH/mdns.log"; then
     echo "FAIL: JDNSSmDNS didn't claim $HOST.local" >&2
     exit 1
@@ -112,27 +123,82 @@ else
     echo "SKIP: dig is not installed"
 fi
 
-# 3. Goodbye (RFC 6762 section 10.1): dns-sd reports the name removed
-# ("Rmv") as soon as JDNSSmDNS stops, not two minutes later.
+# 3. The service, through the system's mDNS software: browse for
+# _http._tcp, then look our instance up.  The browse keeps watching, for
+# check 5.
+BROWSE_PID=""
+if command -v dns-sd > /dev/null; then
+    dns-sd -B _http._tcp local. > "$SCRATCH/browse" 2>&1 &
+    BROWSE_PID=$!
+    PIDS+=("$BROWSE_PID")
+    dns-sd -L "$INSTANCE" _http._tcp local. > "$SCRATCH/lookup" 2>&1 &
+    PIDS+=("$!")
+    sleep 2
+    if grep -q "Add.*_http._tcp.*$INSTANCE" "$SCRATCH/browse" \
+            && grep -q "reached at $HOST.local.:$SERVICE_PORT" "$SCRATCH/lookup"; then
+        echo "PASS: dns-sd: found \"$INSTANCE\" at $HOST.local:$SERVICE_PORT"
+    else
+        fail "dns-sd: didn't find \"$INSTANCE\" at $HOST.local:$SERVICE_PORT:"
+        cat "$SCRATCH/browse" "$SCRATCH/lookup" >&2
+    fi
+elif command -v avahi-browse > /dev/null; then
+    # -p prints one line per service, fields split by ";", with the
+    # instance's space as \032.
+    timeout 5 avahi-browse -t -r -p _http._tcp > "$SCRATCH/browse" 2>&1
+    if grep -q "^=;.*;$HOST.local;.*;$SERVICE_PORT;" "$SCRATCH/browse"; then
+        echo "PASS: avahi-browse: found our service at $HOST.local:$SERVICE_PORT"
+    else
+        fail "avahi-browse: didn't find our service at $HOST.local:$SERVICE_PORT:"
+        cat "$SCRATCH/browse" >&2
+    fi
+else
+    echo "SKIP: service: neither dns-sd nor avahi-browse is installed"
+fi
+
+# 4. The service's SRV record, through dig.  The browse pointer
+# (_http._tcp.local PTR) is shared, so every web server on the network
+# answers it, and dig shows only the first reply; the SRV is ours alone.
+if command -v dig > /dev/null; then
+    DIG_NAME="${INSTANCE// /\\032}._http._tcp.local"
+    dig +time=3 +tries=1 @224.0.0.251 -p 5353 "$DIG_NAME" SRV > "$SCRATCH/dig-srv" 2>&1
+    if grep -q "SRV.*0 0 $SERVICE_PORT $HOST.local." "$SCRATCH/dig-srv"; then
+        echo "PASS: dig: $DIG_NAME SRV gives $HOST.local:$SERVICE_PORT"
+    else
+        fail "dig: $DIG_NAME SRV didn't give $HOST.local:$SERVICE_PORT:"
+        cat "$SCRATCH/dig-srv" >&2
+    fi
+else
+    echo "SKIP: dig is not installed"
+fi
+
+# 5. Goodbye (RFC 6762 section 10.1): dns-sd reports the name and the
+# service removed ("Rmv") as soon as JDNSSmDNS stops, not minutes later.
+# A cache keeps a record for one second after its goodbye, so we wait 3.
 # TERM, not INT: a script starts its background jobs with SIGINT ignored.
 # Both run the shutdown hook that sends the goodbye.
 kill -TERM "$RESPONDER_PID"
 wait "$RESPONDER_PID" 2>/dev/null
 if [ -n "$WATCH_PID" ]; then
-    sleep 1
-    kill "$WATCH_PID" 2>/dev/null
-    wait "$WATCH_PID" 2>/dev/null
+    sleep 3
+    kill "$WATCH_PID" ${BROWSE_PID:+"$BROWSE_PID"} 2>/dev/null
+    wait "$WATCH_PID" ${BROWSE_PID:+"$BROWSE_PID"} 2>/dev/null
     if grep -q "Rmv.*$HOST.local" "$SCRATCH/system"; then
         echo "PASS: goodbye: $HOST.local was forgotten when JDNSSmDNS stopped"
     else
         fail "goodbye: $HOST.local wasn't forgotten when JDNSSmDNS stopped:"
         cat "$SCRATCH/system" >&2
     fi
+    if grep -q "Rmv.*_http._tcp.*$INSTANCE" "$SCRATCH/browse"; then
+        echo "PASS: goodbye: \"$INSTANCE\" was forgotten when JDNSSmDNS stopped"
+    else
+        fail "goodbye: \"$INSTANCE\" wasn't forgotten when JDNSSmDNS stopped:"
+        cat "$SCRATCH/browse" >&2
+    fi
 else
     echo "SKIP: goodbye: needs dns-sd"
 fi
 
-# 4. Conflict (RFC 6762 sections 8.1 and 9): another host already owns
+# 6. Conflict (RFC 6762 sections 8.1 and 9): another host already owns
 # the name, so JDNSSmDNS must take the next one.
 if command -v python3 > /dev/null; then
     TAKEN="$HOST-taken"

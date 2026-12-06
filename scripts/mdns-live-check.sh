@@ -12,7 +12,9 @@
 # Checks, each skipped if its tool isn't installed:
 #   1. the system's mDNS software finds the name (dns-sd on macOS,
 #      avahi-resolve on Linux, with avahi-daemon running);
-#   2. dig finds it, as a plain DNS client (legacy unicast);
+#   2. dig finds it, as a plain DNS client (legacy unicast), over IPv4
+#      and, if JDNSSmDNS is on IPv6 too, over IPv6 (needs python3 to look
+#      up the interface's number);
 #   3. the system's mDNS software finds the DNS-SD service JDNSSmDNS
 #      advertises, with its host and port (dns-sd, or avahi-browse);
 #   4. dig finds the service's SRV record;
@@ -119,6 +121,26 @@ fi
 if command -v dig > /dev/null; then
     dig +time=3 +tries=1 @224.0.0.251 -p 5353 "$HOST.local" A > "$SCRATCH/dig" 2>&1
     check "dig" "$SCRATCH/dig"
+
+    # FF02::FB is on every link, so dig must be told which: by the
+    # interface's number, as in ff02::fb%13.
+    IFACE=$(sed -n 's/.* on \([^ ]*\) over .*/\1/p' "$SCRATCH/mdns.log")
+    if ! grep -q "over .*IPv6" "$SCRATCH/mdns.log"; then
+        echo "SKIP: dig over IPv6: JDNSSmDNS isn't on IPv6 here"
+    elif ! command -v python3 > /dev/null; then
+        echo "SKIP: dig over IPv6: needs python3"
+    else
+        INDEX=$(python3 -I -c 'import socket, sys; print(socket.if_nametoindex(sys.argv[1]))' \
+            "$IFACE")
+        dig +time=3 +tries=1 -6 "@ff02::fb%$INDEX" -p 5353 "$HOST.local" AAAA \
+            > "$SCRATCH/dig6" 2>&1
+        if grep -q "^$HOST.local.*AAAA" "$SCRATCH/dig6"; then
+            echo "PASS: dig over IPv6: $HOST.local has an AAAA record"
+        else
+            fail "dig over IPv6: no AAAA record for $HOST.local:"
+            cat "$SCRATCH/dig6" >&2
+        fi
+    fi
 else
     echo "SKIP: dig is not installed"
 fi

@@ -28,6 +28,15 @@ import java.util.Random;
  *   dns-sd -G v4 lab3.local         (macOS)
  *   avahi-resolve -4 -n lab3.local  (Linux)
  *   ping lab3.local
+ *
+ * With --serviceType it also advertises a service (RFC 6763), so it shows
+ * up in service browsers:
+ *
+ *   java -cp jdnss.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3 \
+ *       --serviceType=_http._tcp --servicePort=8080 --serviceName="Lab Web"
+ *
+ *   dns-sd -B _http._tcp            (macOS)
+ *   avahi-browse -r _http._tcp      (Linux)
  */
 final class JDNSSmDNS {
     private static final String LOCAL = ".local";
@@ -70,17 +79,22 @@ final class JDNSSmDNS {
         NetworkInterface networkInterface = chooseInterface(mdnsArgs.interfaceName);
         List<InetAddress> addresses = Collections.list(networkInterface.getInetAddresses());
         String hostName = localName(mdnsArgs.hostname);
+        DnssdService service = serviceFrom(mdnsArgs);
         ClientAllowList onLink = onLinkFor(networkInterface);
 
         EventLoop events = new EventLoop();
         MulticastMdnsLink link = MulticastMdnsLink.open(networkInterface);
         Random random = new Random();
-        MdnsHost host = new MdnsHost(hostName, addresses, onLink::allows, link, events,
+        MdnsHost host = new MdnsHost(hostName, service, addresses, onLink::allows, link, events,
                 random::nextInt, message -> System.out.println("JDNSSmDNS: " + message));
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(events, host, link)));
 
-        System.out.println("JDNSSmDNS: probing for " + hostName + " " + addresses
+        String names = hostName;
+        if (service != null) {
+            names = hostName + " and " + service.fullName();
+        }
+        System.out.println("JDNSSmDNS: probing for " + names + " " + addresses
                 + " on " + networkInterface.getName());
         events.execute(host::start);
         new MdnsServer(link, events, host::receive).run();
@@ -101,6 +115,38 @@ final class JDNSSmDNS {
     static ClientAllowList onLinkFor(final NetworkInterface networkInterface)
             throws UnknownHostException {
         return onLink(prefixesOf(networkInterface));
+    }
+
+    /**
+     * The service the options describe, or null if there is none.
+     *
+     * @throws IllegalArgumentException if the options don't describe a
+     *     service DNS-SD allows, such as a type without a port
+     */
+    static DnssdService serviceFrom(final MdnsArgs mdnsArgs) {
+        boolean hasType = !mdnsArgs.serviceType.isEmpty();
+        boolean hasOtherOptions = !mdnsArgs.serviceName.isEmpty() || mdnsArgs.servicePort != 0
+                || mdnsArgs.serviceText != null;
+        if (!hasType) {
+            if (hasOtherOptions) {
+                throw new IllegalArgumentException("--serviceType is needed to advertise a service");
+            }
+            return null;
+        }
+        if (0 == mdnsArgs.servicePort) {
+            throw new IllegalArgumentException("--servicePort is needed with --serviceType");
+        }
+
+        String instance = mdnsArgs.serviceName;
+        if (instance.isEmpty()) {
+            // The host's own label: "lab3" for lab3.local.
+            instance = localName(mdnsArgs.hostname).split("\\.")[0];
+        }
+        List<String> text = List.of();
+        if (mdnsArgs.serviceText != null) {
+            text = List.of(mdnsArgs.serviceText);
+        }
+        return new DnssdService(instance, mdnsArgs.serviceType, mdnsArgs.servicePort, text);
     }
 
     /** "lab3" becomes "lab3.local"; "lab3.local" stays as it is. */

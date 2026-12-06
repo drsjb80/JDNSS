@@ -72,4 +72,65 @@ public class JDNSSmDNSTest {
         Assert.assertFalse(chosen.isLoopback());
         Assert.assertTrue(chosen.supportsMulticast());
     }
+
+    // ---- the service options ----
+
+    private static MdnsArgs webOptions() {
+        MdnsArgs args = new MdnsArgs();
+        args.hostname = "lab3";
+        args.serviceType = "_http._tcp";
+        args.servicePort = 8080;
+        return args;
+    }
+
+    @Test
+    public void withoutAServiceTypeThereIsNoService() {
+        Assert.assertNull(JDNSSmDNS.serviceFrom(new MdnsArgs()));
+    }
+
+    @Test
+    public void theServiceIsNamedAfterTheHostUnlessGivenAName() {
+        DnssdService service = JDNSSmDNS.serviceFrom(webOptions());
+
+        Assert.assertEquals("lab3", service.instance());
+        Assert.assertEquals("_http._tcp", service.serviceType());
+        Assert.assertEquals(8080, service.port());
+        Assert.assertEquals(List.of(), service.text());
+    }
+
+    @Test
+    public void theServiceNameAndTextAreUsed() {
+        MdnsArgs args = webOptions();
+        args.serviceName = "Lab Web";
+        args.serviceText = new String[] {"path=/", "secure"};
+
+        DnssdService service = JDNSSmDNS.serviceFrom(args);
+
+        Assert.assertEquals("Lab Web", service.instance());
+        Assert.assertEquals(List.of("path=/", "secure"), service.text());
+    }
+
+    @Test
+    public void aServiceTypeNeedsAPort() {
+        MdnsArgs args = webOptions();
+        args.servicePort = 0;
+
+        Assert.assertThrows(IllegalArgumentException.class, () -> JDNSSmDNS.serviceFrom(args));
+    }
+
+    @Test
+    public void otherServiceOptionsNeedAServiceType() {
+        MdnsArgs args = new MdnsArgs();
+        args.servicePort = 8080;
+
+        Assert.assertThrows(IllegalArgumentException.class, () -> JDNSSmDNS.serviceFrom(args));
+    }
+
+    @Test
+    public void aBadServiceTypeIsAnError() {
+        MdnsArgs args = webOptions();
+        args.serviceType = "http";
+
+        Assert.assertThrows(IllegalArgumentException.class, () -> JDNSSmDNS.serviceFrom(args));
+    }
 }

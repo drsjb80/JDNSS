@@ -3,26 +3,32 @@ package edu.msudenver.cs.jdnss;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
- * Receives each packet, asks the MdnsResponder what to say, and says it.
+ * Receives packets until the link is closed, and hands each one to the
+ * event thread to be handled there.
  *
- * One thread does it all, one packet at a time.  Answering takes
- * microseconds and mDNS traffic is light, so more threads would add
- * locking and buy nothing.
+ * Receiving waits on the network, so it has its own thread.  Handling
+ * runs on the event thread, alongside the timers, so the host's state is
+ * only ever touched by that one thread.
  */
 final class MdnsServer implements Runnable {
     private static final Logger logger = JDNSS.logger;
 
     private final MdnsLink link;
-    private final MdnsResponder responder;
+    private final Executor events;
+    private final Consumer<MdnsLink.Received> handler;
 
-    MdnsServer(final MdnsLink link, final MdnsResponder responder) {
+    MdnsServer(final MdnsLink link, final Executor events,
+               final Consumer<MdnsLink.Received> handler) {
         this.link = link;
-        this.responder = responder;
+        this.events = events;
+        this.handler = handler;
     }
 
-    /** Answers packets until the link is closed. */
+    /** Receives packets until the link is closed. */
     @Override
     public void run() {
         while (true) {
@@ -30,30 +36,14 @@ final class MdnsServer implements Runnable {
             try {
                 received = link.receive();
             } catch (IOException e) {
-                // One bad packet shouldn't stop us answering the rest.
+                // One bad packet shouldn't stop us receiving the rest.
                 logger.warn("Couldn't receive a packet: {}", e.getMessage());
                 continue;
             }
             if (received == null) {
                 return; // the link was closed
             }
-            answer(received);
-        }
-    }
-
-    private void answer(final MdnsLink.Received received) {
-        MdnsResponder.Reply reply = responder.handle(received.packet(), received.sender());
-        if (reply == null) {
-            return;
-        }
-        try {
-            if (reply.multicast()) {
-                link.sendMulticast(reply.message());
-            } else {
-                link.sendUnicast(reply.message(), reply.unicastTo());
-            }
-        } catch (IOException e) {
-            logger.warn("Couldn't send a reply: {}", e.getMessage());
+            events.execute(() -> handler.accept(received));
         }
     }
 }

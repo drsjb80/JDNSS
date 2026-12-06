@@ -10,16 +10,14 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-/** The receive-answer-send loop, run against a fake link instead of a socket. */
+/** The receive loop, run against a fake link instead of a socket. */
 public class MdnsServerTest {
     private static final InetSocketAddress NEIGHBOR =
             new InetSocketAddress(IpLiteral.parse("192.168.1.7"), MdnsResponder.MDNS_PORT);
 
-    /** Hands out the packets it was given, then reports the link closed; records what is sent. */
+    /** Hands out the packets (or failures) it was given, then reports the link closed. */
     private static final class FakeLink implements MdnsLink {
         private final Deque<Object> incoming = new ArrayDeque<>();
-        private final List<byte[]> multicasts = new ArrayList<>();
-        private final List<InetSocketAddress> unicastsTo = new ArrayList<>();
 
         @Override
         public Received receive() throws IOException {
@@ -32,63 +30,55 @@ public class MdnsServerTest {
 
         @Override
         public void sendMulticast(final byte[] message) {
-            multicasts.add(message);
+            throw new UnsupportedOperationException("the server only receives");
         }
 
         @Override
         public void sendUnicast(final byte[] message, final InetSocketAddress to) {
-            unicastsTo.add(to);
+            throw new UnsupportedOperationException("the server only receives");
         }
     }
 
     private final FakeLink link = new FakeLink();
-    private final MdnsServer server = new MdnsServer(link, new MdnsResponder(
-            HostRecords.forHost("jdnss.local", List.of(IpLiteral.parse("192.168.1.50"))),
-            address -> true));
+    private final List<MdnsLink.Received> handled = new ArrayList<>();
+    private final List<Runnable> queued = new ArrayList<>();
 
-    private static byte[] ask(final String name, final int qclass) {
-        return new WireBytes().header(0, 0, 1, 0, 0, 0)
-                .name(name).u16(1).u16(qclass).toByteArray();
+    private static MdnsLink.Received packet(final int marker) {
+        return new MdnsLink.Received(new byte[] {(byte) marker}, NEIGHBOR);
     }
 
     @Test
-    public void aQueryForOurNameIsAnsweredToTheGroup() {
-        link.incoming.add(new MdnsLink.Received(ask("jdnss.local", 1), NEIGHBOR));
+    public void eachPacketIsHandedToTheEventThreadInOrder() {
+        link.incoming.add(packet(1));
+        link.incoming.add(packet(2));
 
-        server.run();
+        // queued::add stands in for the event thread: nothing runs until
+        // the test runs it, so we can see it wasn't run on this thread.
+        new MdnsServer(link, queued::add, handled::add).run();
+        Assert.assertTrue(handled.isEmpty());
 
-        Assert.assertEquals(1, link.multicasts.size());
-        Assert.assertTrue(link.unicastsTo.isEmpty());
+        queued.forEach(Runnable::run);
+        Assert.assertEquals(2, handled.size());
+        Assert.assertEquals(1, handled.get(0).packet()[0]);
+        Assert.assertEquals(2, handled.get(1).packet()[0]);
     }
 
     @Test
-    public void aQuQueryIsAnsweredToTheAsker() {
-        link.incoming.add(new MdnsLink.Received(ask("jdnss.local", 0x8001), NEIGHBOR));
-
-        server.run();
-
-        Assert.assertEquals(List.of(NEIGHBOR), link.unicastsTo);
-    }
-
-    @Test
-    public void otherNamesGetNothing() {
-        link.incoming.add(new MdnsLink.Received(ask("printer.local", 1), NEIGHBOR));
-
-        server.run();
-
-        Assert.assertTrue(link.multicasts.isEmpty());
-        Assert.assertTrue(link.unicastsTo.isEmpty());
-    }
-
-    @Test
-    public void oneFailedPacketDoesntStopTheServer() {
-        // A send or receive can fail for one packet (a network blip); the
-        // server logs it and carries on with the next.
+    public void oneFailedReceiveDoesntStopTheServer() {
+        // A receive can fail for one packet (a network blip); the server
+        // logs it and carries on with the next.
         link.incoming.add(new IOException("blip"));
-        link.incoming.add(new MdnsLink.Received(ask("jdnss.local", 1), NEIGHBOR));
+        link.incoming.add(packet(1));
 
-        server.run();
+        new MdnsServer(link, Runnable::run, handled::add).run();
 
-        Assert.assertEquals(1, link.multicasts.size());
+        Assert.assertEquals(1, handled.size());
+    }
+
+    @Test
+    public void itStopsWhenTheLinkIsClosed() {
+        new MdnsServer(link, Runnable::run, handled::add).run();
+
+        Assert.assertTrue(handled.isEmpty());
     }
 }

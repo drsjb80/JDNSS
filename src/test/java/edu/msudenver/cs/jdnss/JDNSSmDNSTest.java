@@ -3,7 +3,6 @@ package edu.msudenver.cs.jdnss;
 import org.junit.Assert;
 import org.junit.Test;
 
-import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.util.List;
 
@@ -39,16 +38,11 @@ public class JDNSSmDNSTest {
     }
 
     @Test
-    public void theResponderAnswersWithTheInterfacesAddresses() throws Exception {
-        MdnsResponder responder = JDNSSmDNS.responderFor(loopback(), "lab3");
-        byte[] query = new WireBytes().header(0, 0, 1, 0, 0, 0)
-                .name("lab3.local").u16(1).u16(1).toByteArray();
+    public void theLoopbackInterfacesNetworkIsOnItsLink() throws Exception {
+        ClientAllowList onLink = JDNSSmDNS.onLinkFor(loopback());
 
-        MdnsResponder.Reply reply = responder.handle(query,
-                new InetSocketAddress(IpLiteral.parse("127.0.0.1"), MdnsResponder.MDNS_PORT));
-
-        DnsMessage message = DnsMessage.parse(reply.message());
-        Assert.assertArrayEquals(new byte[] {127, 0, 0, 1}, message.answers().get(0).rdata());
+        Assert.assertTrue(onLink.allows(IpLiteral.parse("127.0.0.5")));
+        Assert.assertFalse(onLink.allows(IpLiteral.parse("192.0.2.1")));
     }
 
     @Test

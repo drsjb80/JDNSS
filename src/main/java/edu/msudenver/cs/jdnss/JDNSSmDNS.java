@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
  * A Multicast DNS responder (RFC 6762): it answers "what is the address
@@ -54,13 +55,7 @@ final class JDNSSmDNS {
         JDNSS.applyLogLevel(mdnsArgs.logLevel);
 
         try {
-            NetworkInterface networkInterface = chooseInterface(mdnsArgs.interfaceName);
-            MdnsResponder responder = responderFor(networkInterface, mdnsArgs.hostname);
-            MdnsLink link = MulticastMdnsLink.open(networkInterface);
-            System.out.println("JDNSSmDNS: answering for " + localName(mdnsArgs.hostname)
-                    + " " + Collections.list(networkInterface.getInetAddresses())
-                    + " on " + networkInterface.getName());
-            new MdnsServer(link, responder).run();
+            run(mdnsArgs);
         } catch (IllegalArgumentException | IOException e) {
             System.err.println("JDNSSmDNS: " + e.getMessage());
             System.exit(1);
@@ -68,15 +63,44 @@ final class JDNSSmDNS {
     }
 
     /**
-     * A responder that answers for hostname with the interface's addresses,
-     * and only to hosts on the interface's link.
+     * Probes for the name, then answers for it until the program is
+     * stopped (Ctrl-C), when it says goodbye.
      */
-    static MdnsResponder responderFor(final NetworkInterface networkInterface,
-                                      final String hostname) throws UnknownHostException {
+    private static void run(final MdnsArgs mdnsArgs) throws IOException {
+        NetworkInterface networkInterface = chooseInterface(mdnsArgs.interfaceName);
         List<InetAddress> addresses = Collections.list(networkInterface.getInetAddresses());
-        HostRecords records = HostRecords.forHost(localName(hostname), addresses);
-        ClientAllowList onLink = onLink(prefixesOf(networkInterface));
-        return new MdnsResponder(records, onLink::allows);
+        String hostName = localName(mdnsArgs.hostname);
+        ClientAllowList onLink = onLinkFor(networkInterface);
+
+        EventLoop events = new EventLoop();
+        MulticastMdnsLink link = MulticastMdnsLink.open(networkInterface);
+        Random random = new Random();
+        MdnsHost host = new MdnsHost(hostName, addresses, onLink::allows, link, events,
+                random::nextInt, message -> System.out.println("JDNSSmDNS: " + message));
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(events, host, link)));
+
+        System.out.println("JDNSSmDNS: probing for " + hostName + " " + addresses
+                + " on " + networkInterface.getName());
+        events.execute(host::start);
+        new MdnsServer(link, events, host::receive).run();
+    }
+
+    /** Says goodbye on the event thread, where everything the host does happens. */
+    private static void stop(final EventLoop events, final MdnsHost host,
+                             final MulticastMdnsLink link) {
+        try {
+            events.runAndWait(host::stop);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        link.close();
+    }
+
+    /** The addresses on networkInterface's link. */
+    static ClientAllowList onLinkFor(final NetworkInterface networkInterface)
+            throws UnknownHostException {
+        return onLink(prefixesOf(networkInterface));
     }
 
     /** "lab3" becomes "lab3.local"; "lab3.local" stays as it is. */

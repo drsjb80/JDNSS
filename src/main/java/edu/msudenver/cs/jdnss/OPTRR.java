@@ -13,7 +13,8 @@ class OPTRR {
     private static final int OPT_TYPE_CODE = 41;
     private static final int CLIENT_COOKIE_LENGTH = 8;
     private static final int COOKIE_OPTION_CODE = 10;
-    private static final int OUR_UDP_PAYLOAD = 1232; // DNS Flag Day 2020
+    // The largest UDP message we accept, as our OPT record tells clients.
+    static final int OUR_UDP_PAYLOAD = 1232; // DNS Flag Day 2020
     private static final int DO_BIT = 0x8000;
 
     @Getter private boolean DNSSEC;

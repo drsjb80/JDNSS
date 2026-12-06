@@ -83,10 +83,37 @@ public class UDPTest {
         }
     }
 
-    @Test
-    public void packetSizeIsStandardForUdp() {
-        UDP udp = new UDP();
-        Assert.assertEquals(512, udp.packetSize());
+    // Test-level timeouts only turn a hang into a failure.
+    @Test(timeout = 5000)
+    public void aQueryOver512BytesIsReceivedWhole() throws Exception {
+        // Our OPT record says we accept 1232 bytes over UDP, so a query
+        // that size (here, one padded to 1000 bytes with the EDNS Padding
+        // option, RFC 7830) must arrive whole, not cut off at 512.
+        final int queryLength = 1000;
+        byte[] start = new WireBytes().header(0x4242, 0, 1, 0, 0, 1)
+                .name("test.com").u16(1).u16(1)
+                .u8(0).u16(41).u16(1232).u32(0).toByteArray();
+        int paddingLength = queryLength - start.length - 2 - 4; // RDLENGTH, option header
+        byte[] query = new WireBytes().bytes(start).u16(4 + paddingLength)
+                .u16(12).u16(paddingLength).bytes(new byte[paddingLength]).toByteArray();
+        Assert.assertEquals(queryLength, query.length);
+
+        CompletableFuture<Integer> seenLength = new CompletableFuture<>();
+        QueryHandler recordLength = (received, client, udp) -> {
+            seenLength.complete(received.getBuffer().length);
+            return new byte[] {1};
+        };
+        UDP udp = new UDP(loopbackParts(0), recordLength);
+        udp.start();
+        try (DatagramSocket client = new DatagramSocket()) {
+            client.send(new DatagramPacket(query, query.length,
+                    InetAddress.getLoopbackAddress(), udp.dsocket.getLocalPort()));
+
+            Assert.assertEquals(Integer.valueOf(queryLength), seenLength.get());
+        } finally {
+            udp.shutdown();
+            udp.join();
+        }
     }
 
     @Test

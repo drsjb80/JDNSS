@@ -62,8 +62,12 @@ class UDP extends Thread
         dsocket.close();
     }
 
+    /**
+     * The receive buffer's size.  Our OPT record tells clients they may
+     * send us this much, so a smaller buffer would cut their queries off.
+     */
     int packetSize() {
-        return 512;
+        return OPTRR.OUR_UDP_PAYLOAD;
     }
 
     ExecutorService createThreadPool() {
@@ -107,21 +111,9 @@ class UDP extends Thread
         System.exit(statusCode);
     }
 
-    /**
-     * This method is used by both UDP and MC
-     */
     public void run()
     {
         logger.traceEntry();
-
-        /*
-        "Multicast DNS Messages carried by UDP may be up to the IP MTU of the
-        physical interface, less the space required for the IP header(20
-        bytes for IPv4; 40 bytes for IPv6) and the UDP header(8 bytes)."
-
-        Ergo, we should probably calculate those values here instead of
-        just going with 1500.
-        */
 
         int size = packetSize();
 

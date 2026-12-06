@@ -164,17 +164,34 @@ Then, from any machine on the same network:
 > dig @224.0.0.251 -p 5353 lab3.local
 > ping lab3.local
 
+It can also advertise a service, so it shows up in service browsers
+(DNS-Based Service Discovery, RFC 6763):
+
+> java -cp target/jdnss-3.2.1.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3 --serviceType=_http._tcp --servicePort=8080 --serviceName="Lab Web" --serviceText=path=/
+
+> dns-sd -B _http._tcp                 (macOS: browse)
+> dns-sd -L "Lab Web" _http._tcp       (macOS: look it up)
+> avahi-browse -r _http._tcp           (Linux)
+
+A service is four records. Two are its own: an SRV record giving its host
+and port, and a TXT record of `key=value` strings. Two are shared with
+every other host offering the same kind of service: the browse pointer
+(`_http._tcp.local PTR Lab Web._http._tcp.local`) and a pointer listing
+the type (`_services._dns-sd._udp.local PTR _http._tcp.local`).
+
 What it does, in order:
 
 1. **Probes** (section 8.1): asks three times, a quarter second apart,
-   whether anyone already uses the name. If another host answers, the name
-   is taken, so it tries `lab3-2.local`, then `lab3-3.local`, and so on, and
-   says which name it ended up with. Two hosts probing for the same name
-   at the same moment settle it by comparing the addresses they propose
-   (section 8.2).
+   whether anyone already uses the name, and the service's name if it
+   has one, both in each probe. If another host answers, the name is
+   taken, so it tries `lab3-2.local`, then `lab3-3.local`, and so on (or
+   `Lab Web (2)` for a service), and says which name it ended up with. Two
+   hosts probing for the same name at the same moment settle it by
+   comparing the records they propose (section 8.2). The shared pointers
+   aren't probed for: any number of hosts may have them.
 2. **Announces** (section 8.3): once probing is unopposed, it tells the
    whole network its records, twice, a second apart, and prints
-   `lab3.local is ours`.
+   `lab3.local is ours` (and `Lab Web._http._tcp.local is ours`).
 3. **Answers** questions about the name, and **defends** it: if another host
    answers for the name with a different address, it probes again to
    settle which of them keeps it (section 9).
@@ -190,6 +207,10 @@ when, how and whether to send it.
 
 * `--hostname` is the name to answer for; `.local` is added if it isn't
   there. The default is `jdnss`.
+* `--serviceType` (such as `_http._tcp` or `_ipp._tcp`), `--servicePort`,
+  `--serviceName` (the name people see; the default is the host name) and
+  `--serviceText` (one `key=value` string; repeat it for more) describe a
+  service to advertise. Without `--serviceType` there is none.
 * `--interfaceName` picks the network interface, such as `en0`. The default
   is the first one that is up, isn't loopback, can multicast and has an
   IPv4 address. The answers are that interface's addresses.
@@ -199,13 +220,19 @@ when, how and whether to send it.
   doesn't own a name stays silent. A type our name doesn't have (asking
   for its TXT record, say) gets an NSEC record listing the types it does
   have (section 6.1), and an address answer carries one too when the host
-  has no addresses of the other family (section 6.2).
+  has no addresses of the other family (section 6.2). A shared name, such
+  as `_http._tcp.local`, never gets an NSEC: another host may have the
+  record we lack.
 * Records the asker already lists, with at least half their TTL left, are
-  left out (known-answer suppression, section 7.1), and the other address
-  family is added to the additional section.
+  left out (known-answer suppression, section 7.1). The additional section
+  holds what the asker will want next: the other address family for an
+  address; the host's addresses for an SRV record; and the SRV, TXT and
+  addresses for a browse pointer (RFC 6763 section 12), so one query is
+  enough to connect.
 * When to answer (sections 6, 6.3 and 7.2): at once for a single question
-  or a probe; after 20-120 ms for several questions, since other hosts may
-  answer some of them; after 400-500 ms when the asker has set TC to say
+  or a probe; after 20-120 ms for several questions, or when a shared
+  record such as a browse pointer answers, since other hosts may answer
+  too; after 400-500 ms when the asker has set TC to say
   more known answers are coming, and those can still take records out of
   the answer. Answers waiting together go out in one packet (section 6.4),
   and one that another host sends first isn't sent again (section 7.4).
@@ -226,11 +253,11 @@ when, how and whether to send it.
 * Queries from off the local link are ignored (RFC 6762 section 11).
 * After fifteen conflicts within ten seconds it waits five seconds between
   tries, so a bug or an attacker can't make it flood the network.
-* Not yet: IPv6 multicast and DNS-SD service discovery.
+* One service at a time. Not yet: IPv6 multicast.
 
 `scripts/mdns-live-check.sh` starts JDNSSmDNS and checks it the way other
 programs would see it: the machine's own mDNS software and dig find the
-name, stopping it makes the name disappear at once, and a name another
+name and the service, stopping it makes both disappear at once, and a name another
 host already owns (played by `scripts/mdns-defender.py`) is given up for
 the next one. It needs a real network, so it isn't part of CI.
 

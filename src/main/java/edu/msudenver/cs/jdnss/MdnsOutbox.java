@@ -74,7 +74,7 @@ final class MdnsOutbox {
         }
     }
 
-    private final MdnsLink link;
+    private final MdnsSender link;
     private final MdnsTimer timer;
     private final IntUnaryOperator randomBelow;
 
@@ -95,7 +95,7 @@ final class MdnsOutbox {
      * @param timer       the clock, and where delayed jobs run
      * @param randomBelow a random number from 0 up to, but not including, its argument
      */
-    MdnsOutbox(final MdnsLink link, final MdnsTimer timer, final IntUnaryOperator randomBelow) {
+    MdnsOutbox(final MdnsSender link, final MdnsTimer timer, final IntUnaryOperator randomBelow) {
         this.link = link;
         this.timer = timer;
         this.randomBelow = randomBelow;

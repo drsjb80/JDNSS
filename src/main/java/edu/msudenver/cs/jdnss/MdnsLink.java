@@ -8,7 +8,7 @@ import java.net.InetSocketAddress;
  * a multicast socket (MulticastMdnsLink); tests use a fake, so the server
  * loop can be tested without a network.
  */
-interface MdnsLink {
+interface MdnsLink extends MdnsSender {
     /** One packet, and who sent it. */
     record Received(byte[] packet, InetSocketAddress sender) {
         public Received {
@@ -28,10 +28,4 @@ interface MdnsLink {
      * @throws IOException if this one packet couldn't be received
      */
     Received receive() throws IOException;
-
-    /** Sends to every mDNS host on the link (224.0.0.251, port 5353). */
-    void sendMulticast(byte[] message) throws IOException;
-
-    /** Sends to one host only. */
-    void sendUnicast(byte[] message, InetSocketAddress to) throws IOException;
 }

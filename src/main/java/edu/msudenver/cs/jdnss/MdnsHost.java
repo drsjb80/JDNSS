@@ -75,7 +75,7 @@ final class MdnsHost {
     private final DnssdService firstService;
     private final List<InetAddress> addresses;
     private final Predicate<InetAddress> onLink;
-    private final MdnsLink link;
+    private final MdnsSender link;
     private final MdnsTimer timer;
     private final IntUnaryOperator randomBelow;
     private final Consumer<String> tell;
@@ -108,7 +108,7 @@ final class MdnsHost {
      * @param tell        shows a message to the person running us (section 9 asks for this)
      */
     MdnsHost(final String hostName, final List<InetAddress> addresses,
-             final Predicate<InetAddress> onLink, final MdnsLink link, final MdnsTimer timer,
+             final Predicate<InetAddress> onLink, final MdnsSender link, final MdnsTimer timer,
              final IntUnaryOperator randomBelow, final Consumer<String> tell) {
         this(hostName, null, addresses, onLink, link, timer, randomBelow, tell);
     }
@@ -121,7 +121,7 @@ final class MdnsHost {
      */
     MdnsHost(final String hostName, final DnssdService service,
              final List<InetAddress> addresses, final Predicate<InetAddress> onLink,
-             final MdnsLink link, final MdnsTimer timer, final IntUnaryOperator randomBelow,
+             final MdnsSender link, final MdnsTimer timer, final IntUnaryOperator randomBelow,
              final Consumer<String> tell) {
         if (addresses.isEmpty()) {
             throw new IllegalArgumentException("a host needs at least one address");

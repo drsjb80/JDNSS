@@ -47,6 +47,7 @@ final class DnsMessage {
         SOA,             // two names then 20 bytes of counters
         PREFERENCE_NAME, // MX: 2-byte preference then a name
         SRV,             // 6 bytes (priority, weight, port) then a name
+        NAME_THEN_DATA,  // NSEC: a name, compressed in mDNS (RFC 6762 section 6.1), then a bitmap
         OPAQUE;          // everything else: copied as-is
 
         static RdataShape forType(final int type) {
@@ -61,6 +62,8 @@ final class DnsMessage {
                     return PREFERENCE_NAME;
                 case 33:
                     return SRV;
+                case 47:
+                    return NAME_THEN_DATA;
                 default:
                     return OPAQUE;
             }
@@ -286,6 +289,10 @@ final class DnsMessage {
             case SRV:
                 position = copyFixed(message, position, end, 6, out);
                 position = copyName(message, position, end, out);
+                break;
+            case NAME_THEN_DATA:
+                position = copyName(message, position, end, out);
+                position = copyFixed(message, position, end, end - position, out);
                 break;
             default:
                 position = copyFixed(message, position, end, end - start, out);

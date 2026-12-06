@@ -39,8 +39,10 @@ final class MdnsResponder {
     private static final int CLASS_MASK = 0x7fff;
     /** Section 5.4: the top bit of a question's class asks for a unicast reply ("QU"). */
     private static final int UNICAST_RESPONSE = 0x8000;
-    /** Section 18: QR (a response) and AA (authoritative); ID, opcode and rcode are all 0. */
+    /** Section 18: QR (a response) and AA (authoritative); opcode and rcode are 0. */
     private static final int RESPONSE_FLAGS = 0x8400;
+    /** Section 6.7: the longest TTL given to a plain DNS client. */
+    private static final long LEGACY_MAX_TTL = 10;
 
     /**
      * What to send, and where.
@@ -79,15 +81,13 @@ final class MdnsResponder {
         if (!onLink.test(sender.getAddress())) {
             return null;
         }
-        // Section 6.7: a query from some other port comes from a plain DNS
-        // client, which needs its question and ID echoed back.  Not yet.
-        if (MDNS_PORT != sender.getPort()) {
-            return null;
-        }
 
         DnsMessage query = parseQuery(packet);
         if (query == null) {
             return null;
+        }
+        if (MDNS_PORT != sender.getPort()) {
+            return legacyReply(query, sender);
         }
 
         List<DnsMessage.WireRecord> answers = answersFor(query);
@@ -96,11 +96,46 @@ final class MdnsResponder {
             return null;
         }
 
-        byte[] reply = build(answers, additionalsFor(answers));
+        byte[] reply = build(0, List.of(), answers, additionalsFor(answers));
         if (everyQuestionWantsUnicast(query)) {
             return new Reply(reply, false, sender);
         }
         return new Reply(reply, true, null);
+    }
+
+    /**
+     * Section 6.7, "legacy unicast": a query from a port other than 5353
+     * comes from a plain DNS client, such as dig, that knows nothing of
+     * mDNS.  It gets an ordinary DNS reply, sent straight back to it:
+     * <ul>
+     * <li>with its ID and question repeated, so it can match the reply to
+     *     its query;</li>
+     * <li>with TTLs of at most 10 seconds, because its cache won't hear
+     *     the multicasts that would tell it when our records change;</li>
+     * <li>without the cache-flush bit (section 10.2), which it would take
+     *     to be part of the class.</li>
+     * </ul>
+     * As always in mDNS, a name we don't own gets no reply at all.
+     */
+    private Reply legacyReply(final DnsMessage query, final InetSocketAddress sender) {
+        List<DnsMessage.WireRecord> answers = answersFor(query);
+        if (answers.isEmpty()) {
+            return null;
+        }
+        byte[] reply = build(query.id(), query.questions(), forLegacyClient(answers),
+                forLegacyClient(additionalsFor(answers)));
+        return new Reply(reply, false, sender);
+    }
+
+    private static List<DnsMessage.WireRecord> forLegacyClient(
+            final List<DnsMessage.WireRecord> records) {
+        List<DnsMessage.WireRecord> changed = new ArrayList<>();
+        for (DnsMessage.WireRecord record : records) {
+            changed.add(new DnsMessage.WireRecord(record.name(), record.type(),
+                    record.rrclass() & CLASS_MASK, Math.min(record.ttl(), LEGACY_MAX_TTL),
+                    record.rdata()));
+        }
+        return changed;
     }
 
     /**
@@ -204,19 +239,24 @@ final class MdnsResponder {
     }
 
     /**
-     * The reply's bytes (section 18): ID 0, QR and AA set, no questions,
-     * then the answers and additionals.  Names are written in full rather
-     * than compressed, which is allowed and keeps this simple.
+     * The reply's bytes (section 18): QR and AA set, then the questions,
+     * answers and additionals.  An mDNS reply has ID 0 and no questions; a
+     * legacy unicast reply repeats the query's.  Names are written in full
+     * rather than compressed, which is allowed and keeps this simple.
      */
-    private static byte[] build(final List<DnsMessage.WireRecord> answers,
+    private static byte[] build(final int id, final List<DnsMessage.Question> questions,
+                                final List<DnsMessage.WireRecord> answers,
                                 final List<DnsMessage.WireRecord> additionals) {
         ByteArrayOutputStream out = new ByteArrayOutputStream(HEADER_LENGTH);
-        DnsMessage.writeU16(out, 0);                    // ID
+        DnsMessage.writeU16(out, id);
         DnsMessage.writeU16(out, RESPONSE_FLAGS);
-        DnsMessage.writeU16(out, 0);                    // questions
+        DnsMessage.writeU16(out, questions.size());
         DnsMessage.writeU16(out, answers.size());
         DnsMessage.writeU16(out, 0);                    // authority records
         DnsMessage.writeU16(out, additionals.size());
+        for (DnsMessage.Question question : questions) {
+            out.writeBytes(question.toBytes());
+        }
         for (DnsMessage.WireRecord record : answers) {
             out.writeBytes(record.toBytes());
         }

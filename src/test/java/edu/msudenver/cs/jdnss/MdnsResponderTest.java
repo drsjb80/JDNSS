@@ -236,12 +236,68 @@ public class MdnsResponderTest {
         Assert.assertNull(handle(new byte[] {0, 0, 0, 0, 0, 1}));
     }
 
-    @Test
-    public void aQueryFromAnotherPortWaitsForLegacyUnicastSupport() {
-        // Section 6.7: a query from a port other than 5353 comes from a
-        // plain DNS client, which needs different answers.  Not yet.
-        InetSocketAddress plainClient = new InetSocketAddress(NEIGHBOR.getAddress(), 40000);
+    // ---- legacy unicast (section 6.7) ----
 
-        Assert.assertNull(responder.handle(ask(HOST, TYPE_A), plainClient));
+    /**
+     * A query from a port other than 5353 comes from a plain DNS client,
+     * such as dig, that doesn't know mDNS: it expects an ordinary DNS
+     * reply, sent back to the port it asked from.
+     */
+    private static final InetSocketAddress DIG =
+            new InetSocketAddress(NEIGHBOR.getAddress(), 40000);
+
+    private static byte[] digAsks(final String name, final int type) {
+        // dig sets an ID and the RD flag.
+        return new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name(name).u16(type).u16(CLASS_IN).toByteArray();
+    }
+
+    @Test
+    public void aPlainDnsClientIsAnsweredDirectly() {
+        MdnsResponder.Reply reply = responder.handle(digAsks(HOST, TYPE_A), DIG);
+
+        Assert.assertFalse("not multicast", reply.multicast());
+        Assert.assertEquals(DIG, reply.unicastTo());
+    }
+
+    @Test
+    public void aPlainDnsClientGetsItsIdAndQuestionBack() throws Exception {
+        // Without them, an ordinary DNS client can't match the reply to its query.
+        DnsMessage message = parse(responder.handle(digAsks("JDNSS.local", TYPE_A), DIG));
+
+        Assert.assertEquals(0x1234, message.id());
+        Assert.assertEquals(0x8400, message.flags());
+        Assert.assertEquals(1, message.questions().size());
+        Assert.assertEquals("JDNSS.local", WireNames.toText(message.questions().get(0).name()));
+        Assert.assertEquals(TYPE_A, message.questions().get(0).type());
+    }
+
+    @Test
+    public void aPlainDnsClientGetsShortTtlsAndNoCacheFlushBits() throws Exception {
+        // Section 6.7: its cache won't hear our later multicast updates, so
+        // TTLs are at most 10 seconds.  Section 10.2: it doesn't know the
+        // cache-flush bit and would read it as part of the class.
+        DnsMessage message = parse(responder.handle(digAsks(HOST, TYPE_A), DIG));
+
+        Assert.assertEquals(1, message.answers().size());
+        Assert.assertEquals(1, message.additionals().size());
+        for (DnsMessage.WireRecord record : List.of(message.answers().get(0),
+                message.additionals().get(0))) {
+            Assert.assertEquals(10, record.ttl());
+            Assert.assertEquals(CLASS_IN, record.rrclass());
+        }
+    }
+
+    @Test
+    public void aPlainDnsClientAskingForAnotherNameGetsNoReply() {
+        // Still no errors: the name may belong to another host on the link.
+        Assert.assertNull(responder.handle(digAsks("printer.local", TYPE_A), DIG));
+    }
+
+    @Test
+    public void aPlainDnsClientOffTheLinkIsIgnored() {
+        InetSocketAddress farDig = new InetSocketAddress(FAR_AWAY.getAddress(), 40000);
+
+        Assert.assertNull(responder.handle(digAsks(HOST, TYPE_A), farDig));
     }
 }

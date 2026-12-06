@@ -140,6 +140,25 @@ Checks follow the RFCs. Behavior that is known to be wrong is marked
 `known_bug` in the script and reported as XFAIL without failing the run; if
 one starts passing it is reported as XPASS, so the mark can be removed.
 
+### Compliance tests
+
+`scripts/compliance-test.sh` checks JDNSS with `genreport`, from ISC's
+[DNS Compliance Testing](https://gitlab.isc.org/isc-projects/DNS-Compliance-Testing).
+It sends a fixed set of probes (EDNS versions, unknown flags and options,
+DO, cookies, TCP, unknown opcodes, many query types) and grades each reply
+against the RFCs. The expectations are ISC's, not ours, which makes it a
+useful check on the dig tests. CI builds `genreport` from a pinned commit
+and runs it on every push. To run it locally:
+
+> git clone https://gitlab.isc.org/isc-projects/DNS-Compliance-Testing.git
+> cd DNS-Compliance-Testing && autoreconf -fi && ./configure && make
+> cd - && GENREPORT=/path/to/DNS-Compliance-Testing/genreport scripts/compliance-test.sh
+
+Building it needs autoconf, automake, pkg-config and OpenSSL's headers. On
+Linux, run `./configure LIBS=-lresolv` (with a recent glibc, configure
+otherwise leaves out libresolv, and linking fails). On macOS with Homebrew,
+pass `--with-openssl=/opt/homebrew/opt/openssl@3` instead.
+
 ## DNS over HTTPS
 
 JDNSS listens on the /dns-query endpoint for HTTPS bindings.

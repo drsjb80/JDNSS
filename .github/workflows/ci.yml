@@ -32,6 +32,26 @@ jobs:
           command -v dig || (sudo apt-get update && sudo apt-get install -y dnsutils)
           scripts/system-test.sh
 
+      # ISC's DNS Compliance Testing tool.  Built from a pinned commit, so
+      # an upstream change can't change or break CI without our noticing.
+      - name: Build genreport (ISC DNS Compliance Testing)
+        env:
+          GENREPORT_COMMIT: 4aea40ba0310de10560ba6deaa2d2e6eebbe8f48
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake pkg-config libssl-dev
+          git clone --quiet https://gitlab.isc.org/isc-projects/DNS-Compliance-Testing.git "$RUNNER_TEMP/dct"
+          cd "$RUNNER_TEMP/dct"
+          git checkout --quiet "$GENREPORT_COMMIT"
+          autoreconf -fi
+          # glibc has res_mkquery in libc itself, so configure decides it
+          # doesn't need libresolv, but the ns_* functions are only there.
+          ./configure LIBS=-lresolv
+          make
+
+      - name: Compliance tests (genreport)
+        run: GENREPORT="$RUNNER_TEMP/dct/genreport" scripts/compliance-test.sh
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7

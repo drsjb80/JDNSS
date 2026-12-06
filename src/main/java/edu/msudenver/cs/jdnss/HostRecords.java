@@ -37,9 +37,11 @@ final class HostRecords {
     private static final Pattern HOST_NAME =
             Pattern.compile("([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+local");
 
+    private final byte[] name;
     private final List<DnsMessage.WireRecord> records;
 
-    private HostRecords(final List<DnsMessage.WireRecord> records) {
+    private HostRecords(final byte[] name, final List<DnsMessage.WireRecord> records) {
+        this.name = name.clone();
         this.records = Collections.unmodifiableList(records);
     }
 
@@ -61,7 +63,12 @@ final class HostRecords {
             records.add(new DnsMessage.WireRecord(name, type, CLASS_IN | CACHE_FLUSH, HOST_TTL,
                     address.getAddress()));
         }
-        return new HostRecords(records);
+        return new HostRecords(name, records);
+    }
+
+    /** The host name, lowercased, in wire format. */
+    byte[] name() {
+        return name.clone();
     }
 
     /** Every record, in the order the addresses were given. */

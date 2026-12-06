@@ -1,6 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
@@ -32,15 +31,12 @@ final class MdnsResponder {
     /** The port mDNS uses; queries from any other port are "legacy unicast" (section 6.7). */
     static final int MDNS_PORT = 5353;
 
-    private static final int HEADER_LENGTH = 12;
     private static final int TYPE_ANY = 255;
     private static final int CLASS_IN = 1;
     private static final int CLASS_ANY = 255;
     private static final int CLASS_MASK = 0x7fff;
     /** Section 5.4: the top bit of a question's class asks for a unicast reply ("QU"). */
     private static final int UNICAST_RESPONSE = 0x8000;
-    /** Section 18: QR (a response) and AA (authoritative); opcode and rcode are 0. */
-    private static final int RESPONSE_FLAGS = 0x8400;
     /** Section 6.7: the longest TTL given to a plain DNS client. */
     private static final long LEGACY_MAX_TTL = 10;
 
@@ -96,7 +92,7 @@ final class MdnsResponder {
             return null;
         }
 
-        byte[] reply = build(0, List.of(), answers, additionalsFor(answers));
+        byte[] reply = MdnsMessages.response(0, List.of(), answers, additionalsFor(answers));
         if (everyQuestionWantsUnicast(query)) {
             return new Reply(reply, false, sender);
         }
@@ -122,7 +118,7 @@ final class MdnsResponder {
         if (answers.isEmpty()) {
             return null;
         }
-        byte[] reply = build(query.id(), query.questions(), forLegacyClient(answers),
+        byte[] reply = MdnsMessages.response(query.id(), query.questions(), forLegacyClient(answers),
                 forLegacyClient(additionalsFor(answers)));
         return new Reply(reply, false, sender);
     }
@@ -236,33 +232,5 @@ final class MdnsResponder {
             }
         }
         return true;
-    }
-
-    /**
-     * The reply's bytes (section 18): QR and AA set, then the questions,
-     * answers and additionals.  An mDNS reply has ID 0 and no questions; a
-     * legacy unicast reply repeats the query's.  Names are written in full
-     * rather than compressed, which is allowed and keeps this simple.
-     */
-    private static byte[] build(final int id, final List<DnsMessage.Question> questions,
-                                final List<DnsMessage.WireRecord> answers,
-                                final List<DnsMessage.WireRecord> additionals) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(HEADER_LENGTH);
-        DnsMessage.writeU16(out, id);
-        DnsMessage.writeU16(out, RESPONSE_FLAGS);
-        DnsMessage.writeU16(out, questions.size());
-        DnsMessage.writeU16(out, answers.size());
-        DnsMessage.writeU16(out, 0);                    // authority records
-        DnsMessage.writeU16(out, additionals.size());
-        for (DnsMessage.Question question : questions) {
-            out.writeBytes(question.toBytes());
-        }
-        for (DnsMessage.WireRecord record : answers) {
-            out.writeBytes(record.toBytes());
-        }
-        for (DnsMessage.WireRecord record : additionals) {
-            out.writeBytes(record.toBytes());
-        }
-        return out.toByteArray();
     }
 }

@@ -8,262 +8,285 @@ import java.net.InetSocketAddress;
 import java.util.List;
 
 /**
- * The rules of RFC 6762, one test each, with no network: MdnsResponder
- * takes a packet and its sender, and says what (if anything) to send back.
+ * What answers a query, by the rules of RFC 6762, one test each.  When
+ * and how answers are sent is MdnsOutboxTest's subject.
  */
 public class MdnsResponderTest {
     private static final int TYPE_A = 1;
     private static final int TYPE_TXT = 16;
     private static final int TYPE_AAAA = 28;
+    private static final int TYPE_NSEC = 47;
     private static final int TYPE_ANY = 255;
     private static final int CLASS_IN = 1;
     private static final int UNICAST_RESPONSE = 0x8000; // the QU bit, in a question's class
     private static final int CACHE_FLUSH = 0x8000;      // the same bit, in a record's class
+    private static final int TC = 0x0200;
 
-    private static final int MDNS_PORT = 5353;
     private static final String HOST = "jdnss.local";
     private static final InetAddress OUR_IPV4 = IpLiteral.parse("192.168.1.50");
     private static final InetAddress OUR_IPV6 = IpLiteral.parse("fe80::50");
-
     private static final InetSocketAddress NEIGHBOR =
-            new InetSocketAddress(IpLiteral.parse("192.168.1.7"), MDNS_PORT);
-    private static final InetSocketAddress FAR_AWAY =
-            new InetSocketAddress(IpLiteral.parse("203.0.113.9"), MDNS_PORT);
+            new InetSocketAddress(IpLiteral.parse("192.168.1.7"), MdnsResponder.MDNS_PORT);
 
-    private final MdnsResponder responder = new MdnsResponder(
-            HostRecords.forHost(HOST, List.of(OUR_IPV4, OUR_IPV6)),
-            address -> address.getHostAddress().startsWith("192.168.1."));
+    private final MdnsResponder responder =
+            new MdnsResponder(HostRecords.forHost(HOST, List.of(OUR_IPV4, OUR_IPV6)));
+    private final MdnsResponder ipv4Only =
+            new MdnsResponder(HostRecords.forHost(HOST, List.of(OUR_IPV4)));
 
     // ---- building queries ----
 
-    /** An mDNS query: ID 0, no flags, the given questions (name, type, class). */
-    private static WireBytes query(final int questions, final int knownAnswers) {
-        return new WireBytes().header(0, 0, questions, knownAnswers, 0, 0);
+    /** An mDNS query header: ID 0, the given flags and counts. */
+    private static WireBytes query(final int flags, final int questions, final int knownAnswers) {
+        return new WireBytes().header(0, flags, questions, knownAnswers, 0, 0);
     }
 
-    private static byte[] ask(final String name, final int type) {
-        return query(1, 0).name(name).u16(type).u16(CLASS_IN).toByteArray();
+    private static DnsMessage ask(final String name, final int type) throws Exception {
+        return DnsMessage.parse(query(0, 1, 0).name(name).u16(type).u16(CLASS_IN).toByteArray());
     }
 
-    private MdnsResponder.Reply handle(final byte[] packet) {
-        return responder.handle(packet, NEIGHBOR);
-    }
-
-    private static DnsMessage parse(final MdnsResponder.Reply reply) throws Exception {
-        return DnsMessage.parse(reply.message());
+    private MdnsResponder.Answer answer(final DnsMessage query) {
+        return responder.answer(query, NEIGHBOR);
     }
 
     // ---- answering ----
 
     @Test
-    public void anAddressQuestionForOurNameIsAnsweredByMulticast() throws Exception {
-        MdnsResponder.Reply reply = handle(ask(HOST, TYPE_A));
+    public void anAddressQuestionForOurNameIsAnswered() throws Exception {
+        MdnsResponder.Answer answer = answer(ask(HOST, TYPE_A));
 
-        Assert.assertNotNull(reply);
-        Assert.assertTrue("sent to the group", reply.multicast());
-        DnsMessage message = parse(reply);
-        Assert.assertEquals(1, message.answers().size());
-        Assert.assertArrayEquals(OUR_IPV4.getAddress(), message.answers().get(0).rdata());
-    }
-
-    @Test
-    public void aReplyLooksTheWayRfc6762Section18Says() throws Exception {
-        // ID 0, QR and AA set, RCODE 0, and no question section.
-        DnsMessage message = parse(handle(ask(HOST, TYPE_A)));
-
-        Assert.assertEquals(0, message.id());
-        Assert.assertEquals(0x8400, message.flags());
-        Assert.assertTrue(message.questions().isEmpty());
+        Assert.assertEquals(1, answer.answers().size());
+        Assert.assertArrayEquals(OUR_IPV4.getAddress(), answer.answers().get(0).rdata());
+        Assert.assertEquals(NEIGHBOR, answer.asker());
     }
 
     @Test
     public void ourRecordsCarryTheCacheFlushBit() throws Exception {
         // Our host name belongs to us alone ("unique"), so caches should
         // replace whatever they had for it (section 10.2).
-        DnsMessage.WireRecord answer = parse(handle(ask(HOST, TYPE_A))).answers().get(0);
+        DnsMessage.WireRecord record = answer(ask(HOST, TYPE_A)).answers().get(0);
 
-        Assert.assertEquals(CLASS_IN | CACHE_FLUSH, answer.rrclass());
+        Assert.assertEquals(CLASS_IN | CACHE_FLUSH, record.rrclass());
     }
 
     @Test
     public void hostRecordsLiveTwoMinutes() throws Exception {
         // Section 10: records with a host name live 120 seconds.
-        Assert.assertEquals(120, parse(handle(ask(HOST, TYPE_A))).answers().get(0).ttl());
+        Assert.assertEquals(120, answer(ask(HOST, TYPE_A)).answers().get(0).ttl());
     }
 
     @Test
     public void namesMatchWhateverTheirCase() throws Exception {
-        Assert.assertNotNull(handle(ask("JDNSS.Local", TYPE_A)));
+        Assert.assertNotNull(answer(ask("JDNSS.Local", TYPE_A)));
     }
 
     @Test
     public void theOtherAddressFamilyGoesInTheAdditionalSection() throws Exception {
         // Section 6.2: asked for A, we add our AAAA too, saving a query.
-        DnsMessage message = parse(handle(ask(HOST, TYPE_A)));
+        List<DnsMessage.WireRecord> additionals = answer(ask(HOST, TYPE_A)).additionals();
 
-        Assert.assertEquals(1, message.additionals().size());
-        Assert.assertEquals(TYPE_AAAA, message.additionals().get(0).type());
+        Assert.assertEquals(1, additionals.size());
+        Assert.assertEquals(TYPE_AAAA, additionals.get(0).type());
     }
 
     @Test
     public void anyGetsEveryRecordForTheName() throws Exception {
-        DnsMessage message = parse(handle(ask(HOST, TYPE_ANY)));
+        MdnsResponder.Answer answer = answer(ask(HOST, TYPE_ANY));
 
-        Assert.assertEquals(2, message.answers().size());
-        Assert.assertTrue("nothing left to add", message.additionals().isEmpty());
+        Assert.assertEquals(2, answer.answers().size());
+        Assert.assertTrue("nothing left to add", answer.additionals().isEmpty());
     }
 
     @Test
     public void severalQuestionsInOneQueryAreAllAnswered() throws Exception {
         // Unlike unicast DNS, mDNS queries often ask several questions.
-        byte[] packet = query(2, 0)
+        DnsMessage query = DnsMessage.parse(query(0, 2, 0)
                 .name(HOST).u16(TYPE_A).u16(CLASS_IN)
-                .name(HOST).u16(TYPE_AAAA).u16(CLASS_IN).toByteArray();
+                .name(HOST).u16(TYPE_AAAA).u16(CLASS_IN).toByteArray());
 
-        DnsMessage message = parse(handle(packet));
+        MdnsResponder.Answer answer = answer(query);
 
-        Assert.assertEquals(2, message.answers().size());
-        Assert.assertTrue(message.additionals().isEmpty());
+        Assert.assertEquals(2, answer.answers().size());
+        Assert.assertTrue(answer.additionals().isEmpty());
     }
 
     @Test
-    public void theQuBitAsksForAUnicastReply() throws Exception {
-        // Section 5.4: "QU" questions are answered directly to the asker.
-        byte[] packet = query(1, 0).name(HOST).u16(TYPE_A).u16(CLASS_IN | UNICAST_RESPONSE)
-                .toByteArray();
+    public void classAnyIsAnsweredButOtherClassesAreNot() throws Exception {
+        DnsMessage any = DnsMessage.parse(query(0, 1, 0).name(HOST).u16(TYPE_A).u16(255)
+                .toByteArray());
+        DnsMessage chaos = DnsMessage.parse(query(0, 1, 0).name(HOST).u16(TYPE_A).u16(3)
+                .toByteArray());
 
-        MdnsResponder.Reply reply = handle(packet);
+        Assert.assertNotNull(answer(any));
+        Assert.assertNull(answer(chaos));
+    }
 
-        Assert.assertFalse(reply.multicast());
-        Assert.assertEquals(NEIGHBOR, reply.unicastTo());
+    @Test
+    public void aNameThatIsntOursGetsNoAnswer() throws Exception {
+        // There are no errors in mDNS: whoever owns the name answers, and
+        // everyone else stays quiet (section 6).
+        Assert.assertNull(answer(ask("printer.local", TYPE_A)));
+    }
+
+    // ---- negative answers (sections 6.1 and 6.2) ----
+
+    @Test
+    public void aTypeOurNameDoesntHaveGetsAnNsecRecord() throws Exception {
+        // Section 6.1: we own the name for every type, so we can say for
+        // certain that there is no TXT record, instead of leaving the asker
+        // to wait, ask again and give up.
+        MdnsResponder.Answer answer = answer(ask(HOST, TYPE_TXT));
+
+        Assert.assertEquals(1, answer.answers().size());
+        DnsMessage.WireRecord nsec = answer.answers().get(0);
+        Assert.assertEquals(TYPE_NSEC, nsec.type());
+        Assert.assertEquals(CLASS_IN | CACHE_FLUSH, nsec.rrclass());
+        Assert.assertEquals("the same TTL the record would have had", 120, nsec.ttl());
+    }
+
+    @Test
+    public void theNsecRecordListsTheTypesWeHave() throws Exception {
+        // Section 6.1's restricted form: the "next name" is our own name,
+        // then block 0 with a bit for A (1) and AAAA (28), and not for NSEC.
+        byte[] rdata = answer(ask(HOST, TYPE_TXT)).answers().get(0).rdata();
+
+        byte[] expected = new WireBytes().name(HOST)
+                .u8(0).u8(4).bytes(new byte[] {0x40, 0, 0, 0x08}).toByteArray();
+        Assert.assertArrayEquals(expected, rdata);
+    }
+
+    @Test
+    public void withoutIpv6AnAaaaQuestionGetsAnNsecRecord() throws Exception {
+        MdnsResponder.Answer answer = ipv4Only.answer(ask(HOST, TYPE_AAAA), NEIGHBOR);
+
+        Assert.assertEquals(TYPE_NSEC, answer.answers().get(0).type());
+        Assert.assertTrue(answer.additionals().isEmpty());
+    }
+
+    @Test
+    public void withoutIpv6AnAddressAnswerSaysSoInTheAdditionalSection() throws Exception {
+        // Section 6.2: so the asker knows not to wait for an AAAA record.
+        MdnsResponder.Answer answer = ipv4Only.answer(ask(HOST, TYPE_A), NEIGHBOR);
+
+        Assert.assertEquals(1, answer.additionals().size());
+        Assert.assertEquals(TYPE_NSEC, answer.additionals().get(0).type());
+    }
+
+    @Test
+    public void aKnownNsecRecordIsNotSentAgain() throws Exception {
+        byte[] nsecData = answer(ask(HOST, TYPE_TXT)).answers().get(0).rdata();
+        DnsMessage query = DnsMessage.parse(query(0, 1, 1).name(HOST).u16(TYPE_TXT).u16(CLASS_IN)
+                .name(HOST).u16(TYPE_NSEC).u16(CLASS_IN).u32(120)
+                .u16(nsecData.length).bytes(nsecData).toByteArray());
+
+        Assert.assertNull(answer(query));
+    }
+
+    @Test
+    public void aKnownNsecRecordWithACompressedNameIsRecognized() throws Exception {
+        // Section 6.1: other mDNS hosts compress the NSEC's "next name"
+        // into a two-byte pointer to the owner name.
+        DnsMessage query = DnsMessage.parse(query(0, 1, 1).name(HOST).u16(TYPE_TXT).u16(CLASS_IN)
+                .pointer(12).u16(TYPE_NSEC).u16(CLASS_IN).u32(120)
+                .u16(2 + 6).pointer(12).u8(0).u8(4).bytes(new byte[] {0x40, 0, 0, 0x08})
+                .toByteArray());
+
+        Assert.assertNull(answer(query));
     }
 
     // ---- known-answer suppression (section 7.1) ----
 
     /** A query for our A record that already lists it, with the given TTL. */
-    private static byte[] askKnowing(final long knownTtl) {
-        return query(1, 1).name(HOST).u16(TYPE_A).u16(CLASS_IN)
+    private static DnsMessage askKnowing(final long knownTtl) throws Exception {
+        return DnsMessage.parse(query(0, 1, 1).name(HOST).u16(TYPE_A).u16(CLASS_IN)
                 .name(HOST).u16(TYPE_A).u16(CLASS_IN).u32(knownTtl)
-                .u16(4).bytes(OUR_IPV4.getAddress()).toByteArray();
+                .u16(4).bytes(OUR_IPV4.getAddress()).toByteArray());
     }
 
     @Test
-    public void anAnswerTheAskerAlreadyHasIsNotSent() {
-        Assert.assertNull(handle(askKnowing(120)));
+    public void anAnswerTheAskerAlreadyHasIsNotSent() throws Exception {
+        Assert.assertNull(answer(askKnowing(120)));
     }
 
     @Test
     public void aKnownAnswerNearlyExpiredIsSentAnyway() throws Exception {
         // Less than half its TTL left: the asker needs it refreshed.
-        Assert.assertNotNull(handle(askKnowing(59)));
-        Assert.assertNull(handle(askKnowing(60)));
+        Assert.assertNotNull(answer(askKnowing(59)));
+        Assert.assertNull(answer(askKnowing(60)));
     }
 
     @Test
-    public void classAnyIsAnsweredButOtherClassesAreNot() {
-        byte[] any = query(1, 0).name(HOST).u16(TYPE_A).u16(255).toByteArray();
-        byte[] chaos = query(1, 0).name(HOST).u16(TYPE_A).u16(3).toByteArray();
-
-        Assert.assertNotNull(handle(any));
-        Assert.assertNull(handle(chaos));
-    }
-
-    @Test
-    public void ifAnyQuestionWantsMulticastTheReplyIsMulticast() {
-        // One multicast reply reaches the QU asker too.
-        byte[] packet = query(2, 0)
-                .name(HOST).u16(TYPE_A).u16(CLASS_IN | UNICAST_RESPONSE)
-                .name(HOST).u16(TYPE_AAAA).u16(CLASS_IN).toByteArray();
-
-        MdnsResponder.Reply reply = handle(packet);
-
-        Assert.assertTrue(reply.multicast());
-        Assert.assertNull(reply.unicastTo());
-    }
-
-    @Test
-    public void aKnownAnswerWithDifferentDataDoesNotSuppressOurs() {
-        byte[] packet = query(1, 1).name(HOST).u16(TYPE_A).u16(CLASS_IN)
+    public void aKnownAnswerWithDifferentDataDoesNotSuppressOurs() throws Exception {
+        DnsMessage query = DnsMessage.parse(query(0, 1, 1).name(HOST).u16(TYPE_A).u16(CLASS_IN)
                 .name(HOST).u16(TYPE_A).u16(CLASS_IN).u32(120)
-                .u16(4).bytes(new byte[] {10, 0, 0, 1}).toByteArray();
+                .u16(4).bytes(new byte[] {10, 0, 0, 1}).toByteArray());
 
-        Assert.assertNotNull(handle(packet));
+        Assert.assertNotNull(answer(query));
     }
 
-    // ---- staying silent ----
+    // ---- timing and unicast (sections 5.4, 6, 6.3, 7.2 and 8.1) ----
 
     @Test
-    public void aNameThatIsntOursGetsNoReply() {
-        // There are no errors in mDNS: whoever owns the name answers, and
-        // everyone else stays quiet (section 6).
-        Assert.assertNull(handle(ask("printer.local", TYPE_A)));
-    }
-
-    @Test
-    public void aTypeWeDontHaveGetsNoReply() {
-        Assert.assertNull(handle(ask(HOST, TYPE_TXT)));
+    public void oneQuestionIsAnsweredAtOnce() throws Exception {
+        Assert.assertEquals(MdnsResponder.Timing.NOW, answer(ask(HOST, TYPE_A)).timing());
     }
 
     @Test
-    public void aQueryFromOffTheLinkIsIgnored() {
-        // Section 11: mDNS is for the local link only.  Answering anyone
-        // else would let mDNS be used to attack hosts across the Internet.
-        Assert.assertNull(responder.handle(ask(HOST, TYPE_A), FAR_AWAY));
+    public void severalQuestionsMeanAShortDelay() throws Exception {
+        DnsMessage query = DnsMessage.parse(query(0, 2, 0)
+                .name(HOST).u16(TYPE_A).u16(CLASS_IN)
+                .name("printer.local").u16(TYPE_A).u16(CLASS_IN).toByteArray());
+
+        Assert.assertEquals(MdnsResponder.Timing.SHORT_DELAY, answer(query).timing());
     }
 
     @Test
-    public void responsesAreNotAnswered() {
-        byte[] packet = new WireBytes().header(0, 0x8400, 1, 0, 0, 0)
-                .name(HOST).u16(TYPE_A).u16(CLASS_IN).toByteArray();
+    public void moreKnownAnswersComingMeansALongDelay() throws Exception {
+        DnsMessage query = DnsMessage.parse(query(TC, 1, 0).name(HOST).u16(TYPE_A).u16(CLASS_IN)
+                .toByteArray());
 
-        Assert.assertNull(handle(packet));
+        Assert.assertEquals(MdnsResponder.Timing.LONG_DELAY, answer(query).timing());
     }
 
     @Test
-    public void queriesWithAnUnknownOpcodeOrAnRcodeAreIgnored() {
-        // Section 18.3 and 18.11: these must be silently ignored.
-        byte[] update = new WireBytes().header(0, 5 << 11, 1, 0, 0, 0)
-                .name(HOST).u16(TYPE_A).u16(CLASS_IN).toByteArray();
-        byte[] withRcode = new WireBytes().header(0, 1, 1, 0, 0, 0)
-                .name(HOST).u16(TYPE_A).u16(CLASS_IN).toByteArray();
+    public void aProbeForOurNameIsAnsweredInDefense() throws Exception {
+        // Section 8.2: a probe proposes records for the name in its authority section.
+        DnsMessage probe = DnsMessage.parse(new WireBytes().header(0, 0, 1, 0, 1, 0)
+                .name(HOST).u16(TYPE_ANY).u16(CLASS_IN | UNICAST_RESPONSE)
+                .name(HOST).u16(TYPE_A).u16(CLASS_IN).u32(120).u16(4)
+                .bytes(new byte[] {10, 9, 9, 9}).toByteArray());
 
-        Assert.assertNull(handle(update));
-        Assert.assertNull(handle(withRcode));
+        MdnsResponder.Answer answer = answer(probe);
+
+        Assert.assertEquals(MdnsResponder.Timing.DEFEND, answer.timing());
+        Assert.assertTrue(answer.unicastRequested());
     }
 
     @Test
-    public void aMalformedPacketIsIgnored() {
-        Assert.assertNull(handle(new byte[] {0, 0, 0, 0, 0, 1}));
+    public void theQuBitOnEveryQuestionRequestsUnicast() throws Exception {
+        DnsMessage qu = DnsMessage.parse(query(0, 1, 0).name(HOST).u16(TYPE_A)
+                .u16(CLASS_IN | UNICAST_RESPONSE).toByteArray());
+        DnsMessage mixed = DnsMessage.parse(query(0, 2, 0)
+                .name(HOST).u16(TYPE_A).u16(CLASS_IN | UNICAST_RESPONSE)
+                .name(HOST).u16(TYPE_AAAA).u16(CLASS_IN).toByteArray());
+
+        Assert.assertTrue(answer(qu).unicastRequested());
+        Assert.assertFalse("one multicast reply reaches the QU asker too",
+                answer(mixed).unicastRequested());
     }
 
     // ---- legacy unicast (section 6.7) ----
 
-    /**
-     * A query from a port other than 5353 comes from a plain DNS client,
-     * such as dig, that doesn't know mDNS: it expects an ordinary DNS
-     * reply, sent back to the port it asked from.
-     */
-    private static final InetSocketAddress DIG =
-            new InetSocketAddress(NEIGHBOR.getAddress(), 40000);
-
-    private static byte[] digAsks(final String name, final int type) {
+    private static DnsMessage digAsks(final String name, final int type) throws Exception {
         // dig sets an ID and the RD flag.
-        return new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
-                .name(name).u16(type).u16(CLASS_IN).toByteArray();
-    }
-
-    @Test
-    public void aPlainDnsClientIsAnsweredDirectly() {
-        MdnsResponder.Reply reply = responder.handle(digAsks(HOST, TYPE_A), DIG);
-
-        Assert.assertFalse("not multicast", reply.multicast());
-        Assert.assertEquals(DIG, reply.unicastTo());
+        return DnsMessage.parse(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name(name).u16(type).u16(CLASS_IN).toByteArray());
     }
 
     @Test
     public void aPlainDnsClientGetsItsIdAndQuestionBack() throws Exception {
         // Without them, an ordinary DNS client can't match the reply to its query.
-        DnsMessage message = parse(responder.handle(digAsks("JDNSS.local", TYPE_A), DIG));
+        DnsMessage message = DnsMessage.parse(
+                responder.legacyReply(digAsks("JDNSS.local", TYPE_A)));
 
         Assert.assertEquals(0x1234, message.id());
         Assert.assertEquals(0x8400, message.flags());
@@ -277,7 +300,7 @@ public class MdnsResponderTest {
         // Section 6.7: its cache won't hear our later multicast updates, so
         // TTLs are at most 10 seconds.  Section 10.2: it doesn't know the
         // cache-flush bit and would read it as part of the class.
-        DnsMessage message = parse(responder.handle(digAsks(HOST, TYPE_A), DIG));
+        DnsMessage message = DnsMessage.parse(responder.legacyReply(digAsks(HOST, TYPE_A)));
 
         Assert.assertEquals(1, message.answers().size());
         Assert.assertEquals(1, message.additionals().size());
@@ -289,15 +312,8 @@ public class MdnsResponderTest {
     }
 
     @Test
-    public void aPlainDnsClientAskingForAnotherNameGetsNoReply() {
+    public void aPlainDnsClientAskingForAnotherNameGetsNoReply() throws Exception {
         // Still no errors: the name may belong to another host on the link.
-        Assert.assertNull(responder.handle(digAsks("printer.local", TYPE_A), DIG));
-    }
-
-    @Test
-    public void aPlainDnsClientOffTheLinkIsIgnored() {
-        InetSocketAddress farDig = new InetSocketAddress(FAR_AWAY.getAddress(), 40000);
-
-        Assert.assertNull(responder.handle(digAsks(HOST, TYPE_A), farDig));
+        Assert.assertNull(responder.legacyReply(digAsks("printer.local", TYPE_A)));
     }
 }

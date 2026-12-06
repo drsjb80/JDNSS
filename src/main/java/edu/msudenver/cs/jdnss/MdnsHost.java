@@ -4,6 +4,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,7 +23,8 @@ import java.util.function.Predicate;
  *     name: jdnss-2.local, jdnss-3.local and so on (section 9).</li>
  * <li>Claim the name and announce it twice, a second apart, so every
  *     cache on the link learns it (section 8.3).</li>
- * <li>Answer queries for it (MdnsResponder), and watch for anyone else
+ * <li>Answer queries for it (MdnsResponder decides the answer, MdnsOutbox
+ *     when and how to send it), and watch for anyone else
  *     answering for it with different data.  If they do, go back to
  *     probing to settle who keeps it (section 9).</li>
  * <li>On shutdown, say goodbye: our records with a TTL of zero, so caches
@@ -72,6 +74,7 @@ final class MdnsHost {
     private final Consumer<String> tell;
     /** When recent conflicts happened, oldest first. */
     private final Deque<Long> recentConflicts = new ArrayDeque<>();
+    private final MdnsOutbox outbox;
 
     private State state = State.PROBING;
     private int nameNumber = 1;
@@ -108,6 +111,7 @@ final class MdnsHost {
         this.timer = timer;
         this.randomBelow = randomBelow;
         this.tell = tell;
+        this.outbox = new MdnsOutbox(link, timer, randomBelow);
         useName(hostName);
     }
 
@@ -129,7 +133,7 @@ final class MdnsHost {
     /** Sends goodbyes if the name is ours, then goes silent for good. */
     void stop() {
         if (State.OWNED == state) {
-            multicast(MdnsMessages.goodbye(records.all()));
+            outbox.goodbye(records.all());
         }
         state = State.STOPPED;
     }
@@ -147,6 +151,14 @@ final class MdnsHost {
         } catch (MalformedMessageException e) {
             return;
         }
+        // Section 18.3 and 18.11: an opcode or rcode other than zero means
+        // the message must be ignored.  Section 6: so must a response from
+        // any port but 5353, since it can't be from an mDNS responder.
+        boolean fromMdnsPort = MdnsResponder.MDNS_PORT == received.sender().getPort();
+        if (0 != message.opcode() || 0 != message.rcode()
+                || (message.isResponse() && !fromMdnsPort)) {
+            return;
+        }
 
         if (State.PROBING == state) {
             whileProbing(message);
@@ -158,6 +170,9 @@ final class MdnsHost {
     // ---- probing (section 8.1) ----
 
     private void startProbing(final long delayMillis) {
+        // Answers still waiting to go out may be for records that aren't
+        // ours any more.
+        outbox.clear();
         state = State.PROBING;
         probesSent = 0;
         generation++;
@@ -246,7 +261,7 @@ final class MdnsHost {
     }
 
     private void announce(final int number) {
-        multicast(MdnsMessages.announcement(records.all()));
+        outbox.announce(records.all());
         if (number < ANNOUNCEMENTS) {
             later(ANNOUNCEMENT_INTERVAL_MILLIS, () -> announce(number + 1));
         }
@@ -262,21 +277,26 @@ final class MdnsHost {
                 noteConflict();
                 logger.info("Another host answered for {}: probing again", name);
                 startProbing(nextProbeDelay());
+            } else {
+                outbox.sawResponse(message.answers());
             }
             return;
         }
 
-        MdnsResponder.Reply reply = responder.handle(received.packet(), received.sender());
-        if (reply == null) {
-            return;
-        }
-        if (reply.multicast()) {
-            multicast(reply.message());
+        InetSocketAddress asker = received.sender();
+        if (MdnsResponder.MDNS_PORT != asker.getPort()) {
+            // Section 6.7: a plain DNS client, answered at once and directly.
+            byte[] reply = responder.legacyReply(message);
+            if (reply != null) {
+                unicast(reply, asker);
+            }
+        } else if (message.questions().isEmpty()) {
+            // Section 7.2: more known answers for a query that had TC set.
+            outbox.knownAnswers(asker, message.answers(), message.isTruncated());
         } else {
-            try {
-                link.sendUnicast(reply.message(), reply.unicastTo());
-            } catch (IOException e) {
-                logger.warn("Couldn't send a reply: {}", e.getMessage());
+            MdnsResponder.Answer answer = responder.answer(message, asker);
+            if (answer != null) {
+                outbox.send(answer);
             }
         }
     }
@@ -368,7 +388,7 @@ final class MdnsHost {
     private void useName(final String hostName) {
         name = hostName;
         records = HostRecords.forHost(hostName, addresses);
-        responder = new MdnsResponder(records, onLink);
+        responder = new MdnsResponder(records);
     }
 
     /**
@@ -396,6 +416,14 @@ final class MdnsHost {
                 step.run();
             }
         });
+    }
+
+    private void unicast(final byte[] message, final InetSocketAddress to) {
+        try {
+            link.sendUnicast(message, to);
+        } catch (IOException e) {
+            logger.warn("Couldn't send a reply: {}", e.getMessage());
+        }
     }
 
     private void multicast(final byte[] message) {

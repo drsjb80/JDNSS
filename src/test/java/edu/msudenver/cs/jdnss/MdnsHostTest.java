@@ -7,7 +7,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.PriorityQueue;
 
 /**
  * Probing, announcing, conflicts and goodbyes (RFC 6762 sections 8, 9 and
@@ -27,68 +26,8 @@ public class MdnsHostTest {
     private static final InetSocketAddress FAR_AWAY =
             new InetSocketAddress(IpLiteral.parse("203.0.113.9"), MdnsResponder.MDNS_PORT);
 
-    /** A clock that only moves when the test says, running each task when its time comes. */
-    private static final class FakeTimer implements MdnsTimer {
-        private record Task(long at, long order, Runnable job) {
-        }
-
-        private final PriorityQueue<Task> tasks = new PriorityQueue<>((a, b) ->
-                a.at() != b.at() ? Long.compare(a.at(), b.at()) : Long.compare(a.order(), b.order()));
-        private long now = 1_000_000;
-        private long scheduled;
-
-        @Override
-        public long nowMillis() {
-            return now;
-        }
-
-        @Override
-        public void after(final long delayMillis, final Runnable job) {
-            tasks.add(new Task(now + delayMillis, scheduled++, job));
-        }
-
-        void advance(final long millis) {
-            long until = now + millis;
-            while (!tasks.isEmpty() && tasks.peek().at() <= until) {
-                Task task = tasks.poll();
-                now = task.at();
-                task.job().run();
-            }
-            now = until;
-        }
-    }
-
-    /** Records what the host sends. */
-    private static final class FakeLink implements MdnsLink {
-        private final List<byte[]> multicasts = new ArrayList<>();
-        private final List<byte[]> unicasts = new ArrayList<>();
-        private boolean broken;
-
-        @Override
-        public Received receive() {
-            return null;
-        }
-
-        @Override
-        public void sendMulticast(final byte[] message) throws java.io.IOException {
-            if (broken) {
-                throw new java.io.IOException("network down");
-            }
-            multicasts.add(message);
-        }
-
-        @Override
-        public void sendUnicast(final byte[] message, final InetSocketAddress to)
-                throws java.io.IOException {
-            if (broken) {
-                throw new java.io.IOException("network down");
-            }
-            unicasts.add(message);
-        }
-    }
-
-    private final FakeTimer timer = new FakeTimer();
-    private final FakeLink link = new FakeLink();
+    private final FakeMdnsTimer timer = new FakeMdnsTimer();
+    private final FakeMdnsLink link = new FakeMdnsLink();
     private final List<String> told = new ArrayList<>();
     // "Random" numbers are always 0, so probe times are exact.
     private final MdnsHost host = new MdnsHost("jdnss.local", List.of(OUR_ADDRESS),
@@ -221,6 +160,9 @@ public class MdnsHostTest {
     @Test
     public void onceOwnedQueriesAreAnswered() {
         claimTheName();
+        // Past both announcements, and a second more: section 6 allows a
+        // record to be multicast only once a second.
+        timer.advance(2_000);
         int before = link.multicasts.size();
 
         receive(query("jdnss.local"));
@@ -510,11 +452,15 @@ public class MdnsHostTest {
         receive(responseFor("jdnss.local", TYPE_A, new byte[] {10, 9, 9, 9}));
         Assert.assertFalse("not ours until probing says so", host.ownsName());
 
-        // Nobody defends the name, so it stays ours.
+        // Nobody defends the name, so it stays ours: three probes, then
+        // announcements.  The first is held back, since the records were
+        // multicast less than a second ago (section 6); the second goes.
         timer.advance(750);
         Assert.assertTrue(host.ownsName());
         Assert.assertEquals("jdnss.local", host.name());
-        Assert.assertTrue(link.multicasts.size() >= before + 4);
+        Assert.assertEquals(before + 3, link.multicasts.size());
+        timer.advance(1_000);
+        Assert.assertEquals(before + 4, link.multicasts.size());
     }
 
     @Test
@@ -554,6 +500,116 @@ public class MdnsHostTest {
         }
         Assert.assertEquals(2, probes);
         Assert.assertEquals(0, announcements);
+    }
+
+    // ---- which packets reach the responder ----
+
+    /** Claims the name, then waits until the rate limit allows answers again. */
+    private void claimTheNameAndSettle() {
+        claimTheName();
+        timer.advance(2_000);
+    }
+
+    @Test
+    public void aTypeOurNameDoesntHaveGetsAnNsecRecord() throws Exception {
+        claimTheNameAndSettle();
+
+        receive(new WireBytes().header(0, 0, 1, 0, 0, 0)
+                .name("jdnss.local").u16(TYPE_TXT).u16(CLASS_IN).toByteArray());
+
+        Assert.assertEquals(47, lastMulticast().answers().get(0).type());
+    }
+
+    @Test
+    public void queriesWithAnUnknownOpcodeOrAnRcodeAreIgnored() {
+        // Sections 18.3 and 18.11: these must be silently ignored.
+        claimTheNameAndSettle();
+        int before = link.multicasts.size();
+
+        receive(new WireBytes().header(0, 5 << 11, 1, 0, 0, 0)
+                .name("jdnss.local").u16(TYPE_A).u16(CLASS_IN).toByteArray());
+        receive(new WireBytes().header(0, 1, 1, 0, 0, 0)
+                .name("jdnss.local").u16(TYPE_A).u16(CLASS_IN).toByteArray());
+
+        Assert.assertEquals(before, link.multicasts.size());
+    }
+
+    @Test
+    public void aQueryFromOffTheLinkIsIgnored() {
+        claimTheNameAndSettle();
+        int before = link.multicasts.size();
+
+        host.receive(new MdnsLink.Received(query("jdnss.local"), FAR_AWAY));
+
+        Assert.assertEquals(before, link.multicasts.size());
+    }
+
+    @Test
+    public void aPlainDnsClientIsAnsweredDirectlyAndAtOnce() throws Exception {
+        // Section 6.7: dig asks from some port other than 5353.
+        claimTheName();
+        InetSocketAddress dig = new InetSocketAddress(NEIGHBOR.getAddress(), 40000);
+
+        host.receive(new MdnsLink.Received(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name("jdnss.local").u16(TYPE_A).u16(CLASS_IN).toByteArray(), dig));
+
+        Assert.assertEquals(List.of(dig), link.unicastsTo);
+        Assert.assertEquals(0x1234, parse(link.unicasts.get(0)).id());
+    }
+
+    @Test
+    public void aPlainDnsClientAskingForAnotherNameGetsNothing() {
+        claimTheName();
+        InetSocketAddress dig = new InetSocketAddress(NEIGHBOR.getAddress(), 40000);
+
+        host.receive(new MdnsLink.Received(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name("printer.local").u16(TYPE_A).u16(CLASS_IN).toByteArray(), dig));
+
+        Assert.assertTrue(link.unicasts.isEmpty());
+    }
+
+    @Test
+    public void aResponseFromAnotherPortIsNeverAConflict() {
+        // Section 6: a response must come from port 5353, or be ignored.
+        claimTheName();
+
+        host.receive(new MdnsLink.Received(
+                responseFor("jdnss.local", TYPE_A, new byte[] {10, 9, 9, 9}),
+                new InetSocketAddress(NEIGHBOR.getAddress(), 40000)));
+
+        Assert.assertTrue(host.ownsName());
+    }
+
+    @Test
+    public void lateKnownAnswersReachTheWaitingAnswer() {
+        // Section 7.2: a query with TC set, then one with no questions and
+        // the rest of the known answers, which include our A record.
+        claimTheNameAndSettle();
+        int before = link.multicasts.size();
+        receive(new WireBytes().header(0, 0x0200, 1, 0, 0, 0)
+                .name("jdnss.local").u16(TYPE_A).u16(CLASS_IN).toByteArray());
+
+        receive(new WireBytes().header(0, 0, 0, 1, 0, 0)
+                .name("jdnss.local").u16(TYPE_A).u16(CLASS_IN).u32(120).u16(4)
+                .bytes(OUR_ADDRESS.getAddress()).toByteArray());
+        timer.advance(1_000);
+
+        Assert.assertEquals(before, link.multicasts.size());
+    }
+
+    @Test
+    public void anotherHostSendingOurAnswerFirstSavesUsSendingIt() {
+        // Section 7.4: e.g. a proxy answering for us.
+        claimTheNameAndSettle();
+        int before = link.multicasts.size();
+        receive(new WireBytes().header(0, 0, 2, 0, 0, 0)
+                .name("jdnss.local").u16(TYPE_A).u16(CLASS_IN)
+                .name("printer.local").u16(TYPE_A).u16(CLASS_IN).toByteArray());
+
+        receive(responseFor("jdnss.local", TYPE_A, OUR_ADDRESS.getAddress()));
+        timer.advance(1_000);
+
+        Assert.assertEquals(before, link.multicasts.size());
     }
 
     // ---- goodbyes (section 10.1) ----

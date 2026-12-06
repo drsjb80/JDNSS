@@ -1,28 +1,24 @@
 package edu.msudenver.cs.jdnss;
 
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Predicate;
 
 /**
- * The rules of Multicast DNS (RFC 6762) for answering queries, kept apart
- * from the network so each rule can be read, and tested, on its own.
+ * What to answer, by the rules of Multicast DNS (RFC 6762).  This class
+ * only decides which records answer a query; when and how they are sent
+ * is MdnsOutbox's job, and which queries get here at all is MdnsHost's.
  *
- * Given one packet and who sent it, handle() returns what to send back,
- * or null for "say nothing".  mDNS says nothing a lot: there are no error
- * replies, because every host on the link hears every query, and only the
- * one that owns a name should answer for it.
- *
- * How mDNS differs from the unicast DNS that JDNSS serves:
+ * How mDNS answers differ from the unicast DNS that JDNSS serves:
  * <ul>
  * <li>A query may ask several questions, and may list answers the asker
  *     already has ("known answers"), which we then leave out.</li>
  * <li>A reply has ID 0 and no question section, and normally goes to the
  *     whole link by multicast, so every cache on it is refreshed at once.</li>
  * <li>Records we alone own carry the "cache-flush" bit.</li>
+ * <li>There are no error replies.  A name that isn't ours gets silence;
+ *     a type our name doesn't have gets an NSEC record saying so.</li>
  * </ul>
  *
  * Thread safe: nothing here changes after construction.
@@ -31,6 +27,8 @@ final class MdnsResponder {
     /** The port mDNS uses; queries from any other port are "legacy unicast" (section 6.7). */
     static final int MDNS_PORT = 5353;
 
+    private static final int TYPE_A = 1;
+    private static final int TYPE_AAAA = 28;
     private static final int TYPE_ANY = 255;
     private static final int CLASS_IN = 1;
     private static final int CLASS_ANY = 255;
@@ -40,63 +38,54 @@ final class MdnsResponder {
     /** Section 6.7: the longest TTL given to a plain DNS client. */
     private static final long LEGACY_MAX_TTL = 10;
 
-    /**
-     * What to send, and where.
-     *
-     * @param message   the reply's bytes
-     * @param multicast true to send it to the group, so everyone hears it
-     * @param unicastTo when not multicast, the one host to send it to; else null
-     */
-    record Reply(byte[] message, boolean multicast, InetSocketAddress unicastTo) {
-        Reply {
-            message = message.clone();
-        }
+    /** How soon an answer should go out (sections 6, 6.3 and 7.2). */
+    enum Timing {
+        /** Defending our name against another host's probe: at once (section 8.1). */
+        DEFEND,
+        /** One question, all of whose answers are ours alone: at once (section 6). */
+        NOW,
+        /** Several questions: other hosts may answer some, so wait 20-120 ms (section 6.3). */
+        SHORT_DELAY,
+        /** More known answers are coming (TC set): wait 400-500 ms (section 7.2). */
+        LONG_DELAY
+    }
 
-        @Override
-        public byte[] message() {
-            return message.clone();
+    /**
+     * What to answer a query with.
+     *
+     * @param answers          the records that answer it
+     * @param additionals      records the asker will probably want next
+     * @param timing           how soon to send it
+     * @param unicastRequested every question had the QU bit set
+     * @param asker            who asked
+     */
+    record Answer(List<DnsMessage.WireRecord> answers, List<DnsMessage.WireRecord> additionals,
+                  Timing timing, boolean unicastRequested, InetSocketAddress asker) {
+        Answer {
+            answers = List.copyOf(answers);
+            additionals = List.copyOf(additionals);
         }
     }
 
     private final HostRecords ours;
-    private final Predicate<InetAddress> onLink;
 
-    /**
-     * @param ours   the records we answer with
-     * @param onLink true for an address on our local link (see section 11)
-     */
-    MdnsResponder(final HostRecords ours, final Predicate<InetAddress> onLink) {
+    /** @param ours the records we answer with */
+    MdnsResponder(final HostRecords ours) {
         this.ours = ours;
-        this.onLink = onLink;
     }
 
-    /** @return what to send in reply to packet, or null to stay silent */
-    Reply handle(final byte[] packet, final InetSocketAddress sender) {
-        // Section 11: mDNS is for the local link only.  Answering anyone
-        // else would let strangers on the Internet map, or flood, the link.
-        if (!onLink.test(sender.getAddress())) {
-            return null;
-        }
-
-        DnsMessage query = parseQuery(packet);
-        if (query == null) {
-            return null;
-        }
-        if (MDNS_PORT != sender.getPort()) {
-            return legacyReply(query, sender);
-        }
-
+    /**
+     * @param query a query from port 5353 with at least one question
+     * @return our answer, or null if we have nothing to say
+     */
+    Answer answer(final DnsMessage query, final InetSocketAddress asker) {
         List<DnsMessage.WireRecord> answers = answersFor(query);
         answers.removeIf(record -> askerAlreadyKnows(query, record));
         if (answers.isEmpty()) {
             return null;
         }
-
-        byte[] reply = MdnsMessages.response(0, List.of(), answers, additionalsFor(answers));
-        if (everyQuestionWantsUnicast(query)) {
-            return new Reply(reply, false, sender);
-        }
-        return new Reply(reply, true, null);
+        return new Answer(answers, additionalsFor(answers), timingFor(query),
+                everyQuestionWantsUnicast(query), asker);
     }
 
     /**
@@ -111,16 +100,16 @@ final class MdnsResponder {
      * <li>without the cache-flush bit (section 10.2), which it would take
      *     to be part of the class.</li>
      * </ul>
-     * As always in mDNS, a name we don't own gets no reply at all.
+     *
+     * @return the reply's bytes, or null for a name we don't own
      */
-    private Reply legacyReply(final DnsMessage query, final InetSocketAddress sender) {
+    byte[] legacyReply(final DnsMessage query) {
         List<DnsMessage.WireRecord> answers = answersFor(query);
         if (answers.isEmpty()) {
             return null;
         }
-        byte[] reply = MdnsMessages.response(query.id(), query.questions(), forLegacyClient(answers),
+        return MdnsMessages.response(query.id(), query.questions(), forLegacyClient(answers),
                 forLegacyClient(additionalsFor(answers)));
-        return new Reply(reply, false, sender);
     }
 
     private static List<DnsMessage.WireRecord> forLegacyClient(
@@ -135,43 +124,43 @@ final class MdnsResponder {
     }
 
     /**
-     * @return the query, or null if it isn't one we should answer: it is
-     *     malformed, is a response, or (sections 18.3 and 18.11) has an
-     *     opcode or rcode other than zero
+     * Our records that answer any of the questions, each listed once.  A
+     * question about our name, for a type it doesn't have, is answered
+     * with our NSEC record (section 6.1): we own the name outright, having
+     * probed for every type, so we know there is no such record anywhere.
      */
-    private static DnsMessage parseQuery(final byte[] packet) {
-        DnsMessage query;
-        try {
-            query = DnsMessage.parse(packet);
-        } catch (MalformedMessageException e) {
-            return null;
-        }
-        if (query.isResponse() || 0 != query.opcode() || 0 != query.rcode()) {
-            return null;
-        }
-        return query;
-    }
-
-    /** Our records that answer any of the questions, each listed once. */
     private List<DnsMessage.WireRecord> answersFor(final DnsMessage query) {
         List<DnsMessage.WireRecord> answers = new ArrayList<>();
         for (DnsMessage.Question question : query.questions()) {
+            if (!isAboutOurName(question)) {
+                continue;
+            }
+            boolean answered = false;
             for (DnsMessage.WireRecord record : ours.all()) {
-                if (answers(question, record) && !answers.contains(record)) {
-                    answers.add(record);
+                if (TYPE_ANY == question.type() || record.type() == question.type()) {
+                    addOnce(answers, record);
+                    answered = true;
                 }
+            }
+            if (!answered) {
+                addOnce(answers, ours.nsec());
             }
         }
         return answers;
     }
 
-    private static boolean answers(final DnsMessage.Question question,
-                                   final DnsMessage.WireRecord record) {
+    private boolean isAboutOurName(final DnsMessage.Question question) {
         int qclass = question.qclass() & CLASS_MASK;
-        boolean classMatches = CLASS_IN == qclass || CLASS_ANY == qclass;
-        boolean typeMatches = TYPE_ANY == question.type() || record.type() == question.type();
-        return classMatches && typeMatches
-                && WireNames.equalsIgnoreCase(question.name(), record.name());
+        return (CLASS_IN == qclass || CLASS_ANY == qclass)
+                && WireNames.equalsIgnoreCase(question.name(), ours.name());
+    }
+
+    /** The records come from HostRecords, so each is the same object every time. */
+    private static void addOnce(final List<DnsMessage.WireRecord> records,
+                                final DnsMessage.WireRecord record) {
+        if (!records.contains(record)) {
+            records.add(record);
+        }
     }
 
     /**
@@ -183,36 +172,68 @@ final class MdnsResponder {
     private static boolean askerAlreadyKnows(final DnsMessage query,
                                              final DnsMessage.WireRecord ourRecord) {
         for (DnsMessage.WireRecord known : query.answers()) {
-            boolean sameRecord = known.type() == ourRecord.type()
-                    && (known.rrclass() & CLASS_MASK) == (ourRecord.rrclass() & CLASS_MASK)
-                    && WireNames.equalsIgnoreCase(known.name(), ourRecord.name())
-                    && Arrays.equals(known.rdata(), ourRecord.rdata());
-            if (sameRecord && known.ttl() >= ourRecord.ttl() / 2) {
+            if (isSameRecord(known, ourRecord) && known.ttl() >= ourRecord.ttl() / 2) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Same name, type, class (without the cache-flush bit) and data; the TTL may differ. */
+    static boolean isSameRecord(final DnsMessage.WireRecord a, final DnsMessage.WireRecord b) {
+        return a.type() == b.type()
+                && (a.rrclass() & CLASS_MASK) == (b.rrclass() & CLASS_MASK)
+                && WireNames.equalsIgnoreCase(a.name(), b.name())
+                && Arrays.equals(a.rdata(), b.rdata());
     }
 
     /**
      * Section 6.2: when we answer with an address, we add our other
-     * addresses for the same name, since the asker will very likely want
-     * them next.  Asked for A, it gets our AAAA too, without a second query.
+     * addresses, since the asker will very likely want them next.  Asked
+     * for A, it gets our AAAA too, without a second query.  If we have no
+     * addresses of the other kind, our NSEC record says so.
      */
     private List<DnsMessage.WireRecord> additionalsFor(final List<DnsMessage.WireRecord> answers) {
         List<DnsMessage.WireRecord> additionals = new ArrayList<>();
+        boolean answeredWithAnAddress = false;
+        for (DnsMessage.WireRecord answer : answers) {
+            if (TYPE_A == answer.type() || TYPE_AAAA == answer.type()) {
+                answeredWithAnAddress = true;
+            }
+        }
+        if (!answeredWithAnAddress) {
+            return additionals;
+        }
+
         for (DnsMessage.WireRecord record : ours.all()) {
-            if (!answers.contains(record) && namesAnAnswer(record, answers)) {
+            if (!answers.contains(record)) {
                 additionals.add(record);
             }
+        }
+        boolean missingAFamily = !ours.hasType(TYPE_A) || !ours.hasType(TYPE_AAAA);
+        if (missingAFamily && !answers.contains(ours.nsec())) {
+            additionals.add(ours.nsec());
         }
         return additionals;
     }
 
-    private static boolean namesAnAnswer(final DnsMessage.WireRecord record,
-                                         final List<DnsMessage.WireRecord> answers) {
-        for (DnsMessage.WireRecord answer : answers) {
-            if (WireNames.equalsIgnoreCase(record.name(), answer.name())) {
+    private Timing timingFor(final DnsMessage query) {
+        if (isProbeForOurName(query)) {
+            return Timing.DEFEND;
+        }
+        if (query.isTruncated()) {
+            return Timing.LONG_DELAY;
+        }
+        if (query.questions().size() > 1) {
+            return Timing.SHORT_DELAY;
+        }
+        return Timing.NOW;
+    }
+
+    /** Section 8.2: a probe proposes records for the name in its authority section. */
+    private boolean isProbeForOurName(final DnsMessage query) {
+        for (DnsMessage.WireRecord proposed : query.authorities()) {
+            if (WireNames.equalsIgnoreCase(proposed.name(), ours.name())) {
                 return true;
             }
         }
@@ -220,10 +241,10 @@ final class MdnsResponder {
     }
 
     /**
-     * Section 5.4: an asker sets the QU bit when it wants the reply sent
-     * straight back to it, as it does on first joining a network.  We
-     * reply by unicast only if every question asked for that; otherwise
-     * someone wants the reply multicast, and one multicast reaches all.
+     * Section 5.4: an asker sets the QU bit when it would accept a reply
+     * sent straight back to it, as it does on first joining a network.
+     * Only if every question asked for that; otherwise someone wants the
+     * reply multicast, and one multicast reaches all.
      */
     private static boolean everyQuestionWantsUnicast(final DnsMessage query) {
         for (DnsMessage.Question question : query.questions()) {

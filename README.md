@@ -184,7 +184,9 @@ What it does, in order:
 
 Everything except receiving runs on one thread (`EventLoop`): packets and
 timers are handled one at a time, so the host's state needs no locks.
-
+Three classes share the work: `MdnsHost` claims and defends the name,
+`MdnsResponder` decides what answers a query, and `MdnsOutbox` decides
+when, how and whether to send it.
 
 * `--hostname` is the name to answer for; `.local` is added if it isn't
   there. The default is `jdnss`.
@@ -193,12 +195,28 @@ timers are handled one at a time, so the host's state needs no locks.
   IPv4 address. The answers are that interface's addresses.
 * It shares port 5353 with the machine's own mDNS daemon (mDNSResponder or
   Avahi), so no root access or configuration is needed.
-* Replies go to the whole network by multicast, or straight to the asker
-  when every question sets the "QU" bit. They have no question section and
-  no error codes: a host that doesn't own a name stays silent.
+* Replies have no question section and no error codes: a host that
+  doesn't own a name stays silent. A type our name doesn't have (asking
+  for its TXT record, say) gets an NSEC record listing the types it does
+  have (section 6.1), and an address answer carries one too when the host
+  has no addresses of the other family (section 6.2).
 * Records the asker already lists, with at least half their TTL left, are
-  left out (known-answer suppression), and the other address family is
-  added to the additional section.
+  left out (known-answer suppression, section 7.1), and the other address
+  family is added to the additional section.
+* When to answer (sections 6, 6.3 and 7.2): at once for a single question
+  or a probe; after 20-120 ms for several questions, since other hosts may
+  answer some of them; after 400-500 ms when the asker has set TC to say
+  more known answers are coming, and those can still take records out of
+  the answer. Answers waiting together go out in one packet (section 6.4),
+  and one that another host sends first isn't sent again (section 7.4).
+* Rate limits (section 6): a record is multicast at most once a second,
+  or every 250 ms when defending the name against a probe.
+* Replies go to the whole network by multicast. A question with the "QU"
+  bit set is answered directly instead, but only if the network heard the
+  records within the last quarter of their TTL (30 seconds); otherwise
+  every cache needs them, so they are multicast (section 5.4). A probe's
+  QU question is always answered directly, since the prober has only
+  750 ms to hear us.
 * A plain DNS client such as dig, which asks from a port other than 5353,
   gets an ordinary DNS reply sent straight back to it ("legacy unicast",
   RFC 6762 section 6.7): its ID and question are repeated, TTLs are at most
@@ -208,8 +226,7 @@ timers are handled one at a time, so the host's state needs no locks.
 * Queries from off the local link are ignored (RFC 6762 section 11).
 * After fifteen conflicts within ten seconds it waits five seconds between
   tries, so a bug or an attacker can't make it flood the network.
-* Not yet: the random delays and rate limits for ordinary answers, IPv6
-  multicast and DNS-SD service discovery.
+* Not yet: IPv6 multicast and DNS-SD service discovery.
 
 `scripts/mdns-live-check.sh` starts JDNSSmDNS and checks it the way other
 programs would see it: the machine's own mDNS software and dig find the

@@ -42,7 +42,9 @@ class Response {
     private int minimum;
     private boolean DNSSEC = false;
     private byte[] responses = new byte[0];
-    private int maximumPayload = 512;
+    // What every client can take over UDP, with or without EDNS.
+    private static final int MINIMUM_UDP_PAYLOAD = 512;
+    private int maximumPayload = MINIMUM_UDP_PAYLOAD;
     private SOARR SOA;
     private final boolean UDP;
     private final Query query;
@@ -194,7 +196,8 @@ class Response {
     private void applyOptRecordSettings() {
         if (optRecord != null) {
             DNSSEC = optRecord.isDNSSEC();
-            maximumPayload = optRecord.getPayloadSize();
+            // RFC 6891 section 6.2.3: a size below 512 is treated as 512.
+            maximumPayload = Math.max(MINIMUM_UDP_PAYLOAD, optRecord.getPayloadSize());
         }
     }
 
@@ -701,15 +704,30 @@ class Response {
 
     byte[] getBytes() {
         logger.traceEntry();
-        byte[] responseBytes = buildResponseBytes();
-        return appendOptRecordIfPresent(responseBytes);
+        final byte[] whole = appendOptRecordIfPresent(buildResponseBytes(responses));
+        if (!UDP || whole.length <= maximumPayload) {
+            return whole;
+        }
+
+        /*
+        RFC 6891 section 7 and RFC 2181 section 9: never send more over UDP
+        than the client said it can take.  The checks made while adding
+        records don't catch everything (the answer section isn't checked),
+        so this last check makes sure: send just the question, with TC set,
+        and the client asks again over TCP.
+        */
+        logger.debug("Reply of {} bytes is over the client's {}: truncating",
+                whole.length, maximumPayload);
+        header.markTruncatedToQuestionOnly();
+        finalizeHeader();
+        return appendOptRecordIfPresent(buildResponseBytes(new byte[0]));
     }
 
-    private byte[] buildResponseBytes() {
+    private byte[] buildResponseBytes(final byte[] records) {
         byte[] responseBytes = new byte[0];
         responseBytes = Utils.combine(responseBytes, header.getHeader());
         responseBytes = Utils.combine(responseBytes, query.buildResponseQueries());
-        responseBytes = Utils.combine(responseBytes, responses);
+        responseBytes = Utils.combine(responseBytes, records);
         return responseBytes;
     }
 

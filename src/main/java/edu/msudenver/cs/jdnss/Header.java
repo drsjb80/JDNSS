@@ -61,6 +61,18 @@ class Header {
         TC = true;
     }
 
+    /**
+     * The whole reply didn't fit, so it will carry only the question (and
+     * an OPT record, which the caller counts again).  TC tells the client
+     * to ask again over TCP.
+     */
+    void markTruncatedToQuestionOnly() {
+        TC = true;
+        numAnswers = 0;
+        numAuthorities = 0;
+        numAdditionals = 0;
+    }
+
     void markRefused() {
         AA = false;
         rcode = ErrorCodes.REFUSED.getCode();

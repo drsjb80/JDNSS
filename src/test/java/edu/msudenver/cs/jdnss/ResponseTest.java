@@ -240,7 +240,7 @@ public class ResponseTest {
 
         Assert.assertEquals(0x02, unsignedByte(udpResult[2]) & 0x02);
         Assert.assertEquals(0x00, unsignedByte(tcpResult[2]) & 0x02);
-        Assert.assertEquals(1, readUInt16(tcpResult, 6));
+        Assert.assertEquals(3, readUInt16(tcpResult, 6));
     }
 
     @Test
@@ -347,9 +347,12 @@ public class ResponseTest {
 
         final byte[] result = new Response(txtQuery, true).getBytes();
 
+        // Too big for UDP: only the question and the OPT record are sent,
+        // and the counts say so.
         Assert.assertEquals(0x02, unsignedByte(result[2]) & 0x02);
+        Assert.assertTrue(result.length <= 512);
         Assert.assertEquals(1, readUInt16(result, 4));
-        Assert.assertEquals(1, readUInt16(result, 6));
+        Assert.assertEquals(0, readUInt16(result, 6));
         Assert.assertEquals(0, readUInt16(result, 8));
         Assert.assertEquals(1, readUInt16(result, 10));
     }
@@ -421,7 +424,11 @@ public class ResponseTest {
                 new SOARR(ZONE_NAME, "ns1.test.com", "hostmaster.test.com",
                         1, 7200, 3600, 1209600, 3600, 3600));
 
+        // Three long strings: about 700 bytes, more than any UDP client is
+        // assumed to take (512).
         zone.add(ZONE_NAME, new TXTRR(ZONE_NAME, 3600, repeatedText(220)));
+        zone.add(ZONE_NAME, new TXTRR(ZONE_NAME, 3600, repeatedText(221)));
+        zone.add(ZONE_NAME, new TXTRR(ZONE_NAME, 3600, repeatedText(222)));
         return zone;
     }
 
@@ -448,7 +455,7 @@ public class ResponseTest {
                 EnumSet.of(RRCode.SOA, RRCode.RRSIG, RRCode.NSEC)));
         zone.add(ZONE_NAME,
             new RRSIG(ZONE_NAME, 3600, RRCode.SOA, 10, 2, 3600,
-                0x5af00000, 0x5ae00000, 12023, ZONE_NAME, "AQ=="));
+                0x5af00000, 0x5ae00000, 12023, ZONE_NAME, largeSignatureBase64()));
         zone.add(ZONE_NAME,
             new RRSIG(ZONE_NAME, 3600, RRCode.NSEC, 10, 2, 3600,
                 0x5af00000, 0x5ae00000, 12023, ZONE_NAME, "AQ=="));
@@ -496,7 +503,8 @@ public class ResponseTest {
     }
 
     private static String largeSignatureBase64() {
-        final byte[] bytes = new byte[128];
+        // Bigger than 512 bytes on its own, so it can't fit in a UDP reply.
+        final byte[] bytes = new byte[600];
         Arrays.fill(bytes, (byte) 0x01);
         return Base64.getEncoder().encodeToString(bytes);
     }

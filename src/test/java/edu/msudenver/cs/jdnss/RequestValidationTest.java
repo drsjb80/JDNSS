@@ -20,6 +20,7 @@ import java.util.Map;
 public class RequestValidationTest {
     private static final String ZONE = "test.com";
     private static final int TYPE_A = 1;
+    private static final int TYPE_SOA = 6;
     private static final int TYPE_OPT = 41;
     private static final int TYPE_TSIG = 250;
     private static final int CLASS_IN = 1;
@@ -35,6 +36,9 @@ public class RequestValidationTest {
     private static final int QR = 0x8000;
     private static final int OPCODE_NOTIFY = 4 << 11;
 
+    private static final String BIG = "big.test.com";
+    private static final int BIG_RRSET_SIZE = 60;
+    private static final int TC = 0x0200;
     private static final int OPCODE_UNKNOWN = 15 << 11;
     private static final int AA = 0x0400;
     private static final int CD = 0x0010;
@@ -50,6 +54,10 @@ public class RequestValidationTest {
         zone.add(ZONE, new SOARR(ZONE, "ns1.test.com", "hostmaster.test.com",
                 1, 7200, 3600, 1209600, 3600, 3600));
         zone.add(ZONE, new ARR(ZONE, 3600, "192.168.1.2"));
+        // Enough addresses that the answer can't fit in 512 bytes.
+        for (int i = 1; i <= BIG_RRSET_SIZE; i++) {
+            zone.add(BIG, new ARR(BIG, 3600, "10.0.0." + i));
+        }
         live.put(ZONE, zone);
     }
 
@@ -255,6 +263,69 @@ public class RequestValidationTest {
         Assert.assertEquals(REFUSED, reply.rcode());
         Assert.assertTrue(reply.answers().isEmpty());
         Assert.assertTrue(reply.authorities().isEmpty());
+    }
+
+    // ---- the client's UDP size limit ----
+
+    /** A UDP query for big.test.com A, with an OPT offering {@code payload} bytes, or none. */
+    private static byte[] askForBig(final Integer payload) {
+        WireBytes request = new WireBytes().header(0x4242, 0, 1, 0, 0, null == payload ? 0 : 1)
+                .name(BIG).u16(TYPE_A).u16(CLASS_IN);
+        if (null != payload) {
+            request.u8(0).u16(TYPE_OPT).u16(payload).u32(0).u16(0);
+        }
+        return request.toByteArray();
+    }
+
+    private static byte[] rawReply(final byte[] request) {
+        Query query = new Query(request);
+        query.parseQueries("/127.0.0.1");
+        return new AuthoritativeQueryHandler().handle(query, null, true);
+    }
+
+    @Test
+    public void aReplyTooBigForEdns512IsTruncatedToFit() throws Exception {
+        // RFC 6891 section 7 and RFC 2181 section 9: never send more than
+        // the client said it can take.  Set TC so it asks again over TCP.
+        byte[] raw = rawReply(askForBig(512));
+        DnsMessage reply = DnsMessage.parse(raw);
+
+        Assert.assertTrue("at most 512 bytes, got " + raw.length, raw.length <= 512);
+        Assert.assertEquals(TC, reply.flags() & TC);
+        Assert.assertTrue(reply.answers().isEmpty());
+        Assert.assertEquals(1, reply.questions().size());
+        Assert.assertNotNull("still has our OPT record", optIn(reply));
+    }
+
+    @Test
+    public void aReplyTooBigWithoutEdnsIsTruncatedTo512() throws Exception {
+        byte[] raw = rawReply(askForBig(null));
+
+        Assert.assertTrue("at most 512 bytes, got " + raw.length, raw.length <= 512);
+        Assert.assertEquals(TC, DnsMessage.parse(raw).flags() & TC);
+    }
+
+    @Test
+    public void anEdnsSizeBelow512IsTreatedAs512() throws Exception {
+        // RFC 6891 section 6.2.3: values below 512 mean 512.  The SOA
+        // answer is over 100 bytes but well under 512, so it's sent whole.
+        byte[] raw = rawReply(new WireBytes().header(0x4242, 0, 1, 0, 0, 1)
+                .name(ZONE).u16(TYPE_SOA).u16(CLASS_IN)
+                .u8(0).u16(TYPE_OPT).u16(100).u32(0).u16(0).toByteArray());
+        DnsMessage reply = DnsMessage.parse(raw);
+
+        Assert.assertTrue("over 100 bytes, got " + raw.length, raw.length > 100);
+        Assert.assertEquals(0, reply.flags() & TC);
+        Assert.assertEquals(1, reply.answers().size());
+    }
+
+    @Test
+    public void aReplyThatFitsTheClientsLimitIsSentWhole() throws Exception {
+        byte[] raw = rawReply(askForBig(4096));
+        DnsMessage reply = DnsMessage.parse(raw);
+
+        Assert.assertEquals(0, reply.flags() & TC);
+        Assert.assertEquals(BIG_RRSET_SIZE, reply.answers().size());
     }
 
     // ---- BADVERS ----

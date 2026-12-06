@@ -133,4 +133,26 @@ public class JDNSSmDNSTest {
 
         Assert.assertThrows(IllegalArgumentException.class, () -> JDNSSmDNS.serviceFrom(args));
     }
+
+    @Test
+    public void theServiceOptionsComeFromTheCommandLine() {
+        MdnsArgs args = new MdnsArgs();
+        new edu.msudenver.cs.jclo.JCLO(args).parse(new String[] {"--hostname=lab3",
+            "--serviceType=_http._tcp", "--servicePort=8080", "--serviceName=Lab Web",
+            "--serviceText=path=/", "--serviceText=note=a,b"});
+
+        DnssdService service = JDNSSmDNS.serviceFrom(args);
+
+        Assert.assertEquals("Lab Web", service.instance());
+        Assert.assertEquals(8080, service.port());
+        Assert.assertEquals(List.of("path=/", "note=a,b"), service.text());
+    }
+
+    @Test
+    public void textWithoutAServiceTypeIsAnError() {
+        MdnsArgs args = new MdnsArgs();
+        args.serviceText = new String[] {"path=/"};
+
+        Assert.assertThrows(IllegalArgumentException.class, () -> JDNSSmDNS.serviceFrom(args));
+    }
 }

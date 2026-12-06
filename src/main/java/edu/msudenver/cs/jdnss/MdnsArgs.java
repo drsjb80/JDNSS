@@ -3,8 +3,7 @@ package edu.msudenver.cs.jdnss;
 /**
  * Command line options for JDNSSmDNS, filled in by JCLO (each field is an
  * option: --hostname=lab3).  Only JCLO writes these fields.  JCLO adds one
- * array element each time a flag is repeated, so serviceText's default is
- * null, meaning none.
+ * array element each time a flag is repeated, so serviceText starts empty.
  */
 class MdnsArgs {
     /** The name to answer for; ".local" is added if it isn't there. */
@@ -17,8 +16,11 @@ class MdnsArgs {
     String serviceName = "";
     /** The port the service listens on; needed with serviceType. */
     int servicePort;
-    /** "key=value" strings for the service's TXT record; repeat for more. */
-    String[] serviceText;
+    /**
+     * "key=value" strings for the service's TXT record; repeat the option
+     * for more.  Not split at commas, since a value may hold one.
+     */
+    String[] serviceText = {};
     JDNSSLogLevels logLevel = JDNSSLogLevels.ERROR;
     boolean help;
     boolean version;

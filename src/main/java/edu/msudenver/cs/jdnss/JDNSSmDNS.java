@@ -126,7 +126,7 @@ final class JDNSSmDNS {
     static DnssdService serviceFrom(final MdnsArgs mdnsArgs) {
         boolean hasType = !mdnsArgs.serviceType.isEmpty();
         boolean hasOtherOptions = !mdnsArgs.serviceName.isEmpty() || mdnsArgs.servicePort != 0
-                || mdnsArgs.serviceText != null;
+                || mdnsArgs.serviceText.length > 0;
         if (!hasType) {
             if (hasOtherOptions) {
                 throw new IllegalArgumentException("--serviceType is needed to advertise a service");
@@ -142,11 +142,8 @@ final class JDNSSmDNS {
             // The host's own label: "lab3" for lab3.local.
             instance = localName(mdnsArgs.hostname).split("\\.")[0];
         }
-        List<String> text = List.of();
-        if (mdnsArgs.serviceText != null) {
-            text = List.of(mdnsArgs.serviceText);
-        }
-        return new DnssdService(instance, mdnsArgs.serviceType, mdnsArgs.servicePort, text);
+        return new DnssdService(instance, mdnsArgs.serviceType, mdnsArgs.servicePort,
+                List.of(mdnsArgs.serviceText));
     }
 
     /** "lab3" becomes "lab3.local"; "lab3.local" stays as it is. */

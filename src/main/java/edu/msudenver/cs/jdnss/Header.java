@@ -190,12 +190,16 @@ class Header {
 
         // Response defaults: QR/AA set, RA unset.
         QR = true;
-        AA = true;
         RA = false;
-
-        RD = requestHeader.RD;
         AD = false;
-        CD = requestHeader.CD;
+
+        // AA, RD and CD are defined only for an ordinary QUERY (opcode 0).
+        // A reply to any other opcode leaves them clear, whatever the
+        // request set.
+        final boolean ordinaryQuery = 0 == opcode;
+        AA = ordinaryQuery;
+        RD = ordinaryQuery && requestHeader.RD;
+        CD = ordinaryQuery && requestHeader.CD;
 
         build();
     }

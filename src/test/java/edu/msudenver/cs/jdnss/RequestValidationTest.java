@@ -35,6 +35,10 @@ public class RequestValidationTest {
     private static final int QR = 0x8000;
     private static final int OPCODE_NOTIFY = 4 << 11;
 
+    private static final int OPCODE_UNKNOWN = 15 << 11;
+    private static final int AA = 0x0400;
+    private static final int CD = 0x0010;
+
     private Map<String, Zone> originalZones;
 
     @Before
@@ -151,6 +155,17 @@ public class RequestValidationTest {
         Assert.assertEquals(4, reply.opcode());
         Assert.assertEquals(1, reply.questions().size());
         Assert.assertTrue(reply.answers().isEmpty());
+    }
+
+    @Test
+    public void anUnknownOpcodeGetsNotImplementedWithQueryOnlyFlagsClear() throws Exception {
+        // AA, RD and CD mean something only in a QUERY, so a reply to any
+        // other opcode leaves them clear even if the request set them.
+        DnsMessage reply = reply(request(OPCODE_UNKNOWN | AA | RD | CD, 0).toByteArray());
+
+        Assert.assertEquals(NOTIMP, reply.rcode());
+        Assert.assertEquals(15, reply.opcode());
+        Assert.assertEquals("AA, RD and CD clear", 0, reply.flags() & (AA | RD | CD));
     }
 
     // ---- FORMERR ----

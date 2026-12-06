@@ -31,14 +31,20 @@ final class MdnsMessages {
     }
 
     /**
-     * Section 8.1: "is anyone using this name?"  It asks for every type
-     * (ANY), with QU set so a defender can answer at once (section 8.1),
-     * and carries the records we propose in the authority section, for
-     * simultaneous probe tiebreaking (section 8.2).
+     * Section 8.1: "is anyone using these names?"  One question per name,
+     * each asking for every type (ANY), with QU set so a defender can
+     * answer at once (section 8.1).  The records we propose go in the
+     * authority section, for simultaneous probe tiebreaking (section 8.2).
+     * Section 8.1 also asks that all of a host's names be probed in one
+     * message, so a host with a service probes its host name and its
+     * service instance name together.
      */
-    static byte[] probe(final byte[] name, final List<DnsMessage.WireRecord> proposed) {
+    static byte[] probe(final List<byte[]> names, final List<DnsMessage.WireRecord> proposed) {
         int qclass = (proposed.get(0).rrclass() & CLASS_MASK) | UNICAST_RESPONSE;
-        DnsMessage.Question question = new DnsMessage.Question(name, TYPE_ANY, qclass);
+        List<DnsMessage.Question> questions = new ArrayList<>();
+        for (byte[] name : names) {
+            questions.add(new DnsMessage.Question(name, TYPE_ANY, qclass));
+        }
 
         // The cache-flush bit means something only in responses.
         List<DnsMessage.WireRecord> authorities = new ArrayList<>();
@@ -46,7 +52,7 @@ final class MdnsMessages {
             authorities.add(new DnsMessage.WireRecord(record.name(), record.type(),
                     record.rrclass() & CLASS_MASK, record.ttl(), record.rdata()));
         }
-        return message(0, QUERY_FLAGS, List.of(question), List.of(), authorities, List.of());
+        return message(0, QUERY_FLAGS, questions, List.of(), authorities, List.of());
     }
 
     /** Section 8.3: an unsolicited response telling everyone our records. */

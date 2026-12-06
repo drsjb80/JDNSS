@@ -28,7 +28,9 @@ final class MdnsResponder {
     static final int MDNS_PORT = 5353;
 
     private static final int TYPE_A = 1;
+    private static final int TYPE_PTR = 12;
     private static final int TYPE_AAAA = 28;
+    private static final int TYPE_SRV = 33;
     private static final int TYPE_ANY = 255;
     private static final int CLASS_IN = 1;
     private static final int CLASS_ANY = 255;
@@ -67,10 +69,10 @@ final class MdnsResponder {
         }
     }
 
-    private final HostRecords ours;
+    private final MdnsRecords ours;
 
     /** @param ours the records we answer with */
-    MdnsResponder(final HostRecords ours) {
+    MdnsResponder(final MdnsRecords ours) {
         this.ours = ours;
     }
 
@@ -84,7 +86,7 @@ final class MdnsResponder {
         if (answers.isEmpty()) {
             return null;
         }
-        return new Answer(answers, additionalsFor(answers), timingFor(query),
+        return new Answer(answers, additionalsFor(answers), timingFor(query, answers),
                 everyQuestionWantsUnicast(query), asker);
     }
 
@@ -125,42 +127,61 @@ final class MdnsResponder {
 
     /**
      * Our records that answer any of the questions, each listed once.  A
-     * question about our name, for a type it doesn't have, is answered
-     * with our NSEC record (section 6.1): we own the name outright, having
-     * probed for every type, so we know there is no such record anywhere.
+     * question about one of our unique names, for a type it doesn't have,
+     * is answered with that name's NSEC record (section 6.1): we own the
+     * name outright, having probed for it, so there is no such record
+     * anywhere.  A shared name, such as "_http._tcp.local", gets no NSEC:
+     * another host may well have the record we lack.
      */
     private List<DnsMessage.WireRecord> answersFor(final DnsMessage query) {
         List<DnsMessage.WireRecord> answers = new ArrayList<>();
         for (DnsMessage.Question question : query.questions()) {
-            if (!isAboutOurName(question)) {
+            if (!isInternetClass(question)) {
+                continue;
+            }
+            List<DnsMessage.WireRecord> named = ours.named(question.name());
+            if (named.isEmpty()) {
                 continue;
             }
             boolean answered = false;
-            for (DnsMessage.WireRecord record : ours.all()) {
+            for (DnsMessage.WireRecord record : named) {
                 if (TYPE_ANY == question.type() || record.type() == question.type()) {
                     addOnce(answers, record);
                     answered = true;
                 }
             }
-            if (!answered) {
-                addOnce(answers, ours.nsec());
+            DnsMessage.WireRecord nsec = ours.nsecFor(question.name());
+            if (!answered && nsec != null) {
+                addOnce(answers, nsec);
             }
         }
         return answers;
     }
 
-    private boolean isAboutOurName(final DnsMessage.Question question) {
+    private static boolean isInternetClass(final DnsMessage.Question question) {
         int qclass = question.qclass() & CLASS_MASK;
-        return (CLASS_IN == qclass || CLASS_ANY == qclass)
-                && WireNames.equalsIgnoreCase(question.name(), ours.name());
+        return CLASS_IN == qclass || CLASS_ANY == qclass;
     }
 
-    /** The records come from HostRecords, so each is the same object every time. */
+    /**
+     * Adds a record unless an identical one is there already.  NSEC records
+     * are built afresh each time, so compare contents, not objects.
+     */
     private static void addOnce(final List<DnsMessage.WireRecord> records,
                                 final DnsMessage.WireRecord record) {
-        if (!records.contains(record)) {
+        if (!containsSame(records, record)) {
             records.add(record);
         }
+    }
+
+    private static boolean containsSame(final List<DnsMessage.WireRecord> records,
+                                        final DnsMessage.WireRecord record) {
+        for (DnsMessage.WireRecord listed : records) {
+            if (isSameRecord(listed, record)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -188,53 +209,88 @@ final class MdnsResponder {
     }
 
     /**
-     * Section 6.2: when we answer with an address, we add our other
-     * addresses, since the asker will very likely want them next.  Asked
-     * for A, it gets our AAAA too, without a second query.  If we have no
-     * addresses of the other kind, our NSEC record says so.
+     * Records the asker will very likely want next, so it needn't ask again.
+     * <ul>
+     * <li>RFC 6763 section 12.1: a browse pointer (PTR) leads to a service
+     *     instance, so add the instance's SRV and TXT records, and the
+     *     addresses the SRV record names.</li>
+     * <li>RFC 6763 section 12.2: an SRV record names a host, so add its
+     *     addresses.</li>
+     * <li>RFC 6762 section 6.2: an address answer gets our other addresses
+     *     too; asked for A, the asker gets AAAA without a second query.</li>
+     * </ul>
+     * Whenever addresses are added and we have none of one family, our
+     * host name's NSEC record says so.
      */
     private List<DnsMessage.WireRecord> additionalsFor(final List<DnsMessage.WireRecord> answers) {
-        List<DnsMessage.WireRecord> additionals = new ArrayList<>();
-        boolean answeredWithAnAddress = false;
+        boolean wantsService = false;
+        boolean wantsAddresses = false;
         for (DnsMessage.WireRecord answer : answers) {
-            if (TYPE_A == answer.type() || TYPE_AAAA == answer.type()) {
-                answeredWithAnAddress = true;
+            int type = answer.type();
+            if (TYPE_PTR == type && ours.isInstanceName(answer.rdata())) {
+                wantsService = true;
+                wantsAddresses = true;
+            } else if (TYPE_SRV == type || TYPE_A == type || TYPE_AAAA == type) {
+                wantsAddresses = true;
             }
-        }
-        if (!answeredWithAnAddress) {
-            return additionals;
         }
 
-        for (DnsMessage.WireRecord record : ours.all()) {
-            if (!answers.contains(record)) {
-                additionals.add(record);
+        List<DnsMessage.WireRecord> candidates = new ArrayList<>();
+        if (wantsService) {
+            candidates.add(ours.srv());
+            candidates.add(ours.txt());
+        }
+        if (wantsAddresses) {
+            candidates.addAll(ours.addresses());
+            if (!ours.hasAddressType(TYPE_A) || !ours.hasAddressType(TYPE_AAAA)) {
+                candidates.add(ours.nsecFor(ours.hostName()));
             }
         }
-        boolean missingAFamily = !ours.hasType(TYPE_A) || !ours.hasType(TYPE_AAAA);
-        if (missingAFamily && !answers.contains(ours.nsec())) {
-            additionals.add(ours.nsec());
+
+        List<DnsMessage.WireRecord> additionals = new ArrayList<>();
+        for (DnsMessage.WireRecord candidate : candidates) {
+            if (!containsSame(answers, candidate)) {
+                addOnce(additionals, candidate);
+            }
         }
         return additionals;
     }
 
-    private Timing timingFor(final DnsMessage query) {
+    /**
+     * Section 6: an answer made only of records we alone own goes out at
+     * once.  If a shared record is among them, other hosts may answer the
+     * same question, so we wait 20-120 ms to let their replies and ours be
+     * merged by the askers' caches instead of colliding (sections 6 and 6.3).
+     */
+    private Timing timingFor(final DnsMessage query, final List<DnsMessage.WireRecord> answers) {
         if (isProbeForOurName(query)) {
             return Timing.DEFEND;
         }
         if (query.isTruncated()) {
             return Timing.LONG_DELAY;
         }
-        if (query.questions().size() > 1) {
+        if (query.questions().size() > 1 || anyShared(answers)) {
             return Timing.SHORT_DELAY;
         }
         return Timing.NOW;
     }
 
+    private boolean anyShared(final List<DnsMessage.WireRecord> answers) {
+        for (DnsMessage.WireRecord answer : answers) {
+            if (ours.isShared(answer)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Section 8.2: a probe proposes records for the name in its authority section. */
     private boolean isProbeForOurName(final DnsMessage query) {
         for (DnsMessage.WireRecord proposed : query.authorities()) {
-            if (WireNames.equalsIgnoreCase(proposed.name(), ours.name())) {
-                return true;
+            for (byte[] name : ours.uniqueNames()) {
+                if (WireNames.equalsIgnoreCase(proposed.name(), name)) {
+                    return true;
+                }
             }
         }
         return false;

@@ -13,8 +13,10 @@ import java.util.List;
  */
 public class MdnsResponderTest {
     private static final int TYPE_A = 1;
+    private static final int TYPE_PTR = 12;
     private static final int TYPE_TXT = 16;
     private static final int TYPE_AAAA = 28;
+    private static final int TYPE_SRV = 33;
     private static final int TYPE_NSEC = 47;
     private static final int TYPE_ANY = 255;
     private static final int CLASS_IN = 1;
@@ -29,9 +31,14 @@ public class MdnsResponderTest {
             new InetSocketAddress(IpLiteral.parse("192.168.1.7"), MdnsResponder.MDNS_PORT);
 
     private final MdnsResponder responder =
-            new MdnsResponder(HostRecords.forHost(HOST, List.of(OUR_IPV4, OUR_IPV6)));
+            new MdnsResponder(MdnsRecords.forHost(HOST, List.of(OUR_IPV4, OUR_IPV6), null));
     private final MdnsResponder ipv4Only =
-            new MdnsResponder(HostRecords.forHost(HOST, List.of(OUR_IPV4)));
+            new MdnsResponder(MdnsRecords.forHost(HOST, List.of(OUR_IPV4), null));
+
+    private static final String SERVICE_TYPE = "_http._tcp.local";
+    private static final String INSTANCE = "Lab Web._http._tcp.local";
+    private final MdnsResponder withService = new MdnsResponder(MdnsRecords.forHost(HOST,
+            List.of(OUR_IPV4), new DnssdService("Lab Web", "_http._tcp", 8080, List.of("path=/"))));
 
     // ---- building queries ----
 
@@ -315,5 +322,104 @@ public class MdnsResponderTest {
     public void aPlainDnsClientAskingForAnotherNameGetsNoReply() throws Exception {
         // Still no errors: the name may belong to another host on the link.
         Assert.assertNull(responder.legacyReply(digAsks("printer.local", TYPE_A)));
+    }
+
+    // ---- services (RFC 6763) ----
+
+    private static List<Integer> typesOf(final List<DnsMessage.WireRecord> records) {
+        List<Integer> types = new java.util.ArrayList<>();
+        for (DnsMessage.WireRecord record : records) {
+            types.add(record.type());
+        }
+        return types;
+    }
+
+    @Test
+    public void browsingFindsOurInstance() throws Exception {
+        // RFC 6763 section 4.1: "which _http._tcp services are there?"
+        MdnsResponder.Answer answer = withService.answer(ask(SERVICE_TYPE, TYPE_PTR), NEIGHBOR);
+
+        Assert.assertEquals(List.of(TYPE_PTR), typesOf(answer.answers()));
+        Assert.assertEquals(INSTANCE.replace(" ", "\\032"),
+                WireNames.toText(answer.answers().get(0).rdata()));
+    }
+
+    @Test
+    public void aBrowseAnswerBringsEverythingNeededToConnect() throws Exception {
+        // RFC 6763 section 12.1: SRV, TXT and the host's addresses, plus an
+        // NSEC saying we have no IPv6 address.
+        MdnsResponder.Answer answer = withService.answer(ask(SERVICE_TYPE, TYPE_PTR), NEIGHBOR);
+
+        Assert.assertEquals(List.of(TYPE_SRV, TYPE_TXT, TYPE_A, TYPE_NSEC),
+                typesOf(answer.additionals()));
+    }
+
+    @Test
+    public void aBrowseAnswerWaitsForOtherHostsToAnswerToo() throws Exception {
+        // Section 6: a shared record may be answered by many hosts at once.
+        MdnsResponder.Answer answer = withService.answer(ask(SERVICE_TYPE, TYPE_PTR), NEIGHBOR);
+
+        Assert.assertEquals(MdnsResponder.Timing.SHORT_DELAY, answer.timing());
+    }
+
+    @Test
+    public void browsePointersAreSharedSoCarryNoCacheFlushBit() throws Exception {
+        MdnsResponder.Answer answer = withService.answer(ask(SERVICE_TYPE, TYPE_PTR), NEIGHBOR);
+
+        Assert.assertEquals(CLASS_IN, answer.answers().get(0).rrclass());
+    }
+
+    @Test
+    public void anSrvAnswerBringsTheHostsAddresses() throws Exception {
+        // RFC 6763 section 12.2.
+        MdnsResponder.Answer answer = withService.answer(ask(INSTANCE, TYPE_SRV), NEIGHBOR);
+
+        Assert.assertEquals(List.of(TYPE_SRV), typesOf(answer.answers()));
+        Assert.assertEquals(List.of(TYPE_A, TYPE_NSEC), typesOf(answer.additionals()));
+        Assert.assertEquals(MdnsResponder.Timing.NOW, answer.timing());
+    }
+
+    @Test
+    public void aTxtAnswerBringsNothingExtra() throws Exception {
+        MdnsResponder.Answer answer = withService.answer(ask(INSTANCE, TYPE_TXT), NEIGHBOR);
+
+        Assert.assertEquals(List.of(TYPE_TXT), typesOf(answer.answers()));
+        Assert.assertTrue(answer.additionals().isEmpty());
+    }
+
+    @Test
+    public void aMissingTypeOnOurInstanceGetsItsNsec() throws Exception {
+        MdnsResponder.Answer answer = withService.answer(ask(INSTANCE, TYPE_A), NEIGHBOR);
+
+        Assert.assertEquals(List.of(TYPE_NSEC), typesOf(answer.answers()));
+        Assert.assertEquals(INSTANCE.replace(" ", "\\032"),
+                WireNames.toText(answer.answers().get(0).name()));
+    }
+
+    @Test
+    public void aMissingTypeOnASharedNameGetsSilence() throws Exception {
+        // Another host may have a TXT record at _http._tcp.local; we can't
+        // say there is none.
+        Assert.assertNull(withService.answer(ask(SERVICE_TYPE, TYPE_TXT), NEIGHBOR));
+    }
+
+    @Test
+    public void theServiceTypesCanBeListed() throws Exception {
+        // RFC 6763 section 9: "what types of service are there?"
+        MdnsResponder.Answer answer =
+                withService.answer(ask("_services._dns-sd._udp.local", TYPE_PTR), NEIGHBOR);
+
+        Assert.assertEquals("_http._tcp.local", WireNames.toText(answer.answers().get(0).rdata()));
+        Assert.assertTrue(answer.additionals().isEmpty());
+    }
+
+    @Test
+    public void aProbeForOurInstanceIsDefendedAtOnce() throws Exception {
+        DnsMessage probe = DnsMessage.parse(new WireBytes().header(0, 0, 1, 0, 1, 0)
+                .name(INSTANCE).u16(TYPE_ANY).u16(CLASS_IN | UNICAST_RESPONSE)
+                .name(INSTANCE).u16(TYPE_TXT).u16(CLASS_IN).u32(120).u16(1).u8(0)
+                .toByteArray());
+
+        Assert.assertEquals(MdnsResponder.Timing.DEFEND, withService.answer(probe, NEIGHBOR).timing());
     }
 }

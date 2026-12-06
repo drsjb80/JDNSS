@@ -19,17 +19,22 @@ import java.util.function.Predicate;
  * A host's life on the link, from RFC 6762 sections 8, 9 and 10.1:
  * <ol>
  * <li>Probe: ask three times, a quarter second apart, whether anyone is
- *     already using the name (section 8.1).  If someone is, try the next
- *     name: jdnss-2.local, jdnss-3.local and so on (section 9).</li>
- * <li>Claim the name and announce it twice, a second apart, so every
- *     cache on the link learns it (section 8.3).</li>
- * <li>Answer queries for it (MdnsResponder decides the answer, MdnsOutbox
- *     when and how to send it), and watch for anyone else
- *     answering for it with different data.  If they do, go back to
- *     probing to settle who keeps it (section 9).</li>
+ *     already using our names (section 8.1).  If someone is, try the next
+ *     name: jdnss-2.local, jdnss-3.local and so on for the host, and
+ *     "Lab Web (2)", "Lab Web (3)" for a service (section 9).</li>
+ * <li>Claim the names and announce them twice, a second apart, so every
+ *     cache on the link learns them (section 8.3).</li>
+ * <li>Answer queries (MdnsResponder decides the answer, MdnsOutbox when
+ *     and how to send it), and watch for anyone else answering for our
+ *     names with different data.  If they do, go back to probing to
+ *     settle who keeps them (section 9).</li>
  * <li>On shutdown, say goodbye: our records with a TTL of zero, so caches
  *     forget them at once instead of in two minutes (section 10.1).</li>
  * </ol>
+ * A host has one name of its own, such as "jdnss.local", and may
+ * advertise a service, whose instance name, such as
+ * "Lab Web._http._tcp.local", is also ours alone.  The two are probed for
+ * together and renamed separately: a clash over one leaves the other be.
  *
  * Not thread safe, on purpose: every method, and every job given to the
  * MdnsTimer, must run on one thread (EventLoop's).  The state is then only
@@ -66,6 +71,8 @@ final class MdnsHost {
     private enum State { PROBING, OWNED, STOPPED }
 
     private final String firstName;
+    /** The service as asked for, or null for none. */
+    private final DnssdService firstService;
     private final List<InetAddress> addresses;
     private final Predicate<InetAddress> onLink;
     private final MdnsLink link;
@@ -78,8 +85,10 @@ final class MdnsHost {
 
     private State state = State.PROBING;
     private int nameNumber = 1;
+    private int serviceNumber = 1;
     private String name;
-    private HostRecords records;
+    private DnssdService service;
+    private MdnsRecords records;
     private MdnsResponder responder;
     private int probesSent;
     /**
@@ -101,10 +110,24 @@ final class MdnsHost {
     MdnsHost(final String hostName, final List<InetAddress> addresses,
              final Predicate<InetAddress> onLink, final MdnsLink link, final MdnsTimer timer,
              final IntUnaryOperator randomBelow, final Consumer<String> tell) {
+        this(hostName, null, addresses, onLink, link, timer, randomBelow, tell);
+    }
+
+    /**
+     * A host that also advertises a service.
+     *
+     * @param service the service, or null for none
+     * @see #MdnsHost(String, List, Predicate, MdnsLink, MdnsTimer, IntUnaryOperator, Consumer)
+     */
+    MdnsHost(final String hostName, final DnssdService service,
+             final List<InetAddress> addresses, final Predicate<InetAddress> onLink,
+             final MdnsLink link, final MdnsTimer timer, final IntUnaryOperator randomBelow,
+             final Consumer<String> tell) {
         if (addresses.isEmpty()) {
             throw new IllegalArgumentException("a host needs at least one address");
         }
         this.firstName = hostName;
+        this.firstService = service;
         this.addresses = List.copyOf(addresses);
         this.onLink = onLink;
         this.link = link;
@@ -112,12 +135,19 @@ final class MdnsHost {
         this.randomBelow = randomBelow;
         this.tell = tell;
         this.outbox = new MdnsOutbox(link, timer, randomBelow);
-        useName(hostName);
+        this.name = hostName;
+        this.service = service;
+        useNames();
     }
 
-    /** The name we have, or are probing for. */
+    /** The host name we have, or are probing for. */
     String name() {
         return name;
+    }
+
+    /** The service under the name we have or are probing for, or null for none. */
+    DnssdService service() {
+        return service;
     }
 
     /** True once probing has succeeded, until a conflict or stop(). */
@@ -180,7 +210,9 @@ final class MdnsHost {
     }
 
     private void sendProbe() {
-        multicast(MdnsMessages.probe(records.name(), records.all()));
+        // Shared records, such as browse pointers, aren't probed for:
+        // others may have them too (section 8.1).
+        multicast(MdnsMessages.probe(records.uniqueNames(), records.unique()));
         probesSent++;
         if (probesSent < PROBES) {
             later(PROBE_INTERVAL_MILLIS, this::sendProbe);
@@ -194,30 +226,47 @@ final class MdnsHost {
             // Section 8.1: responses that arrive before our first probe
             // can't be answering it; they may be stale, so they don't count.
             // Once we have asked for "ANY", a record of any type is a conflict.
-            if (probesSent > 0 && conflicts(message, true)) {
-                tryNextName();
+            if (probesSent > 0) {
+                List<byte[]> taken = conflictingNames(message, true);
+                if (!taken.isEmpty()) {
+                    tryNextNames(taken);
+                }
             }
             return;
         }
-        // A query that proposes records for our name is another host
-        // probing for it at the same moment (section 8.2).
-        List<DnsMessage.WireRecord> theirs = recordsNamedLikeOurs(message.authorities());
-        if (!theirs.isEmpty() && compareForTiebreak(records.all(), theirs) < 0) {
-            loseTiebreak();
+        // A query that proposes records for one of our names is another
+        // host probing for it at the same moment (section 8.2).  Each name
+        // is a separate contest, decided by that name's records alone.
+        for (byte[] ourName : records.uniqueNames()) {
+            List<DnsMessage.WireRecord> theirs = recordsNamed(ourName, message.authorities());
+            if (!theirs.isEmpty() && compareForTiebreak(records.named(ourName), theirs) < 0) {
+                loseTiebreak();
+                return;
+            }
         }
     }
 
     /**
-     * Section 9: give up the name and try the next one.  The person
-     * running us is told, since the name they asked for isn't the one
-     * they'll get.
+     * Section 9: give up each name that is taken and try the next one.
+     * The person running us is told, since the name they asked for isn't
+     * the one they'll get.
      */
-    private void tryNextName() {
+    private void tryNextNames(final List<byte[]> taken) {
         noteConflict();
-        String oldName = name;
-        nameNumber++;
-        useName(numberedName(firstName, nameNumber));
-        tell.accept(oldName + " is in use: trying " + name);
+        for (byte[] takenName : taken) {
+            if (records.isInstanceName(takenName)) {
+                String oldName = service.fullName();
+                serviceNumber++;
+                service = firstService.numbered(serviceNumber);
+                tell.accept(oldName + " is in use: trying " + service.fullName());
+            } else {
+                String oldName = name;
+                nameNumber++;
+                name = numberedName(firstName, nameNumber);
+                tell.accept(oldName + " is in use: trying " + name);
+            }
+        }
+        useNames();
         startProbing(nextProbeDelay());
     }
 
@@ -257,6 +306,9 @@ final class MdnsHost {
     private void claimName() {
         state = State.OWNED;
         tell.accept(name + " is ours");
+        if (service != null) {
+            tell.accept(service.fullName() + " is ours");
+        }
         announce(1);
     }
 
@@ -271,9 +323,9 @@ final class MdnsHost {
 
     private void whileOwned(final DnsMessage message, final MdnsLink.Received received) {
         if (message.isResponse()) {
-            // Someone else answered for our name, with different data.
-            // Probing again decides which of us keeps it.
-            if (conflicts(message, false)) {
+            // Someone else answered for one of our names, with different
+            // data.  Probing again decides which of us keeps it.
+            if (!conflictingNames(message, false).isEmpty()) {
                 noteConflict();
                 logger.info("Another host answered for {}: probing again", name);
                 startProbing(nextProbeDelay());
@@ -304,50 +356,59 @@ final class MdnsHost {
     // ---- what counts as a conflict ----
 
     /**
-     * Whether message has a record for our name that isn't one of ours.
-     * Records identical to one of ours never conflict (section 9): they
-     * may come from a proxy, or be our own packet echoed back.
+     * Those of our unique names for which message has a record that isn't
+     * one of ours.  Records identical to one of ours never conflict
+     * (section 9): they may come from a proxy, or be our own packet echoed
+     * back.  Shared names, such as "_http._tcp.local", can't conflict:
+     * every host may have records there.
      *
      * @param anyType while probing for "ANY", a record of any type
      *                conflicts (section 8.1); after that, only one with the
      *                same type and class as one of ours (section 9)
      */
-    private boolean conflicts(final DnsMessage message, final boolean anyType) {
+    private List<byte[]> conflictingNames(final DnsMessage message, final boolean anyType) {
         List<DnsMessage.WireRecord> all = new ArrayList<>(message.answers());
         all.addAll(message.authorities());
         all.addAll(message.additionals());
 
-        for (DnsMessage.WireRecord theirs : recordsNamedLikeOurs(all)) {
-            if (!isOneOfOurs(theirs) && (anyType || hasOurTypeAndClass(theirs))) {
-                return true;
+        List<byte[]> conflicting = new ArrayList<>();
+        for (byte[] ourName : records.uniqueNames()) {
+            List<DnsMessage.WireRecord> ours = records.named(ourName);
+            for (DnsMessage.WireRecord theirs : recordsNamed(ourName, all)) {
+                if (!isAmong(theirs, ours) && (anyType || hasTypeAndClassOfOne(theirs, ours))) {
+                    conflicting.add(ourName);
+                    break;
+                }
             }
         }
-        return false;
+        return conflicting;
     }
 
-    private List<DnsMessage.WireRecord> recordsNamedLikeOurs(
-            final List<DnsMessage.WireRecord> candidates) {
+    private static List<DnsMessage.WireRecord> recordsNamed(
+            final byte[] name, final List<DnsMessage.WireRecord> candidates) {
         List<DnsMessage.WireRecord> named = new ArrayList<>();
         for (DnsMessage.WireRecord record : candidates) {
-            if (WireNames.equalsIgnoreCase(record.name(), records.name())) {
+            if (WireNames.equalsIgnoreCase(record.name(), name)) {
                 named.add(record);
             }
         }
         return named;
     }
 
-    private boolean isOneOfOurs(final DnsMessage.WireRecord theirs) {
-        for (DnsMessage.WireRecord ours : records.all()) {
-            if (hasSameTypeAndClass(ours, theirs) && Arrays.equals(ours.rdata(), theirs.rdata())) {
+    private static boolean isAmong(final DnsMessage.WireRecord theirs,
+                                   final List<DnsMessage.WireRecord> ours) {
+        for (DnsMessage.WireRecord mine : ours) {
+            if (hasSameTypeAndClass(mine, theirs) && Arrays.equals(mine.rdata(), theirs.rdata())) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean hasOurTypeAndClass(final DnsMessage.WireRecord theirs) {
-        for (DnsMessage.WireRecord ours : records.all()) {
-            if (hasSameTypeAndClass(ours, theirs)) {
+    private static boolean hasTypeAndClassOfOne(final DnsMessage.WireRecord theirs,
+                                                final List<DnsMessage.WireRecord> ours) {
+        for (DnsMessage.WireRecord mine : ours) {
+            if (hasSameTypeAndClass(mine, theirs)) {
                 return true;
             }
         }
@@ -385,9 +446,9 @@ final class MdnsHost {
 
     // ---- names ----
 
-    private void useName(final String hostName) {
-        name = hostName;
-        records = HostRecords.forHost(hostName, addresses);
+    /** Builds our records, and a responder for them, from the current names. */
+    private void useNames() {
+        records = MdnsRecords.forHost(name, addresses, service);
         responder = new MdnsResponder(records);
     }
 

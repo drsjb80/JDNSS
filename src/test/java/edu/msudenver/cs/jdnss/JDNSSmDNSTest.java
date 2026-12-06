@@ -1,6 +1,7 @@
 package edu.msudenver.cs.jdnss;
 
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 
 import java.net.NetworkInterface;
@@ -154,5 +155,35 @@ public class JDNSSmDNSTest {
         args.serviceText = new String[] {"path=/"};
 
         Assert.assertThrows(IllegalArgumentException.class, () -> JDNSSmDNS.serviceFrom(args));
+    }
+
+    // ---- IPv4 and IPv6 ----
+
+    @Test
+    public void loopbackHasIpv4() throws Exception {
+        Assert.assertTrue(JDNSSmDNS.hasIpv4(loopback()));   // 127.0.0.1
+    }
+
+    @Test
+    public void loopbackHasIpv6WhereTheMachineHasIt() throws Exception {
+        // Some containers turn IPv6 off, leaving loopback without ::1.
+        boolean hasLoopback6 = java.util.Collections.list(loopback().getInetAddresses())
+                .contains(IpLiteral.parse("::1"));
+        Assume.assumeTrue("no ::1 here", hasLoopback6);
+
+        Assert.assertTrue(JDNSSmDNS.hasIpv6(loopback()));
+    }
+
+    @Test
+    public void theFamiliesInUseAreNamed() throws Exception {
+        NetworkInterface loopback = loopback();
+        Assume.assumeTrue("loopback can't multicast here", loopback.supportsMulticast());
+        try (MulticastMdnsLink ipv4 = MulticastMdnsLink.openIpv4(loopback);
+             MulticastMdnsLink ipv6 = JDNSSmDNS.openIpv6IfWeCan(loopback)) {
+            Assume.assumeNotNull(ipv6);
+
+            Assert.assertEquals("IPv4 and IPv6", JDNSSmDNS.familiesOf(List.of(ipv4, ipv6)));
+            Assert.assertEquals("IPv6", JDNSSmDNS.familiesOf(List.of(ipv6)));
+        }
     }
 }

@@ -4,6 +4,7 @@ import edu.msudenver.cs.jclo.JCLO;
 
 import java.io.IOException;
 import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
@@ -25,9 +26,12 @@ import java.util.Random;
  *
  * then, from another machine on the same network:
  *
- *   dns-sd -G v4 lab3.local         (macOS)
- *   avahi-resolve -4 -n lab3.local  (Linux)
+ *   dns-sd -G v4v6 lab3.local       (macOS)
+ *   avahi-resolve -n lab3.local     (Linux; -6 for IPv6 only)
  *   ping lab3.local
+ *
+ * It answers over IPv4 (224.0.0.251) and IPv6 (FF02::FB), whichever the
+ * interface has.
  *
  * With --serviceType it also advertises a service (RFC 6763), so it shows
  * up in service browsers:
@@ -82,33 +86,79 @@ final class JDNSSmDNS {
         DnssdService service = serviceFrom(mdnsArgs);
         ClientAllowList onLink = onLinkFor(networkInterface);
 
-        EventLoop events = new EventLoop();
-        MulticastMdnsLink link = MulticastMdnsLink.open(networkInterface);
-        Random random = new Random();
-        MdnsHost host = new MdnsHost(hostName, service, addresses, onLink::allows, link, events,
-                random::nextInt, message -> System.out.println("JDNSSmDNS: " + message));
+        // RFC 6762 section 20: a host with both IPv4 and IPv6 takes part in
+        // the mDNS of both, each with its own socket and group.
+        List<MulticastMdnsLink> links = new ArrayList<>();
+        MulticastMdnsLink ipv4 = null;
+        if (hasIpv4(networkInterface)) {
+            ipv4 = MulticastMdnsLink.openIpv4(networkInterface);
+            links.add(ipv4);
+        }
+        MulticastMdnsLink ipv6 = null;
+        if (hasIpv6(networkInterface)) {
+            ipv6 = openIpv6IfWeCan(networkInterface);
+        }
+        if (ipv6 != null) {
+            links.add(ipv6);
+        }
 
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(events, host, link)));
+        EventLoop events = new EventLoop();
+        Random random = new Random();
+        MdnsHost host = new MdnsHost(hostName, service, addresses, onLink::allows,
+                new DualStackSender(ipv4, ipv6), events, random::nextInt,
+                message -> System.out.println("JDNSSmDNS: " + message));
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(events, host, links)));
 
         String names = hostName;
         if (service != null) {
             names = hostName + " and " + service.fullName();
         }
         System.out.println("JDNSSmDNS: probing for " + names + " " + addresses
-                + " on " + networkInterface.getName());
+                + " on " + networkInterface.getName() + " over " + familiesOf(links));
         events.execute(host::start);
-        new MdnsServer(link, events, host::receive).run();
+        // One receiving thread per socket.  Each hands its packets to the
+        // event thread, so the host still sees them one at a time.
+        for (MulticastMdnsLink link : links) {
+            String threadName = link.isIpv6() ? "mdns-ipv6" : "mdns-ipv4";
+            new Thread(new MdnsServer(link, events, host::receive), threadName).start();
+        }
+    }
+
+    /**
+     * IPv6 is turned off in some places, such as many containers.  We can
+     * still be found over IPv4 there, so a failure is reported, not fatal.
+     *
+     * @return the link, or null if it couldn't be opened
+     */
+    static MulticastMdnsLink openIpv6IfWeCan(final NetworkInterface networkInterface) {
+        try {
+            return MulticastMdnsLink.openIpv6(networkInterface);
+        } catch (IOException e) {
+            System.out.println("JDNSSmDNS: IPv4 only: can't join FF02::FB: " + e.getMessage());
+            return null;
+        }
+    }
+
+    static String familiesOf(final List<MulticastMdnsLink> links) {
+        List<String> families = new ArrayList<>();
+        for (MulticastMdnsLink link : links) {
+            families.add(link.isIpv6() ? "IPv6" : "IPv4");
+        }
+        return String.join(" and ", families);
     }
 
     /** Says goodbye on the event thread, where everything the host does happens. */
     private static void stop(final EventLoop events, final MdnsHost host,
-                             final MulticastMdnsLink link) {
+                             final List<MulticastMdnsLink> links) {
         try {
             events.runAndWait(host::stop);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        link.close();
+        for (MulticastMdnsLink link : links) {
+            link.close();
+        }
     }
 
     /** The addresses on networkInterface's link. */
@@ -199,9 +249,18 @@ final class JDNSSmDNS {
         throw new IllegalArgumentException("no network interface can multicast; try --interfaceName");
     }
 
-    private static boolean hasIpv4(final NetworkInterface networkInterface) {
+    static boolean hasIpv4(final NetworkInterface networkInterface) {
         for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
             if (address instanceof Inet4Address) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasIpv6(final NetworkInterface networkInterface) {
+        for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
+            if (address instanceof Inet6Address) {
                 return true;
             }
         }

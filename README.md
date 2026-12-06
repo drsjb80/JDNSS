@@ -146,6 +146,44 @@ Security notes:
   poisoned.
 * Iterative resolution uses IPv4 only for now.
 
+## Multicast DNS responder (JDNSSmDNS)
+
+JDNSSmDNS answers "what is the address of lab3.local?" for every host on
+the local network, with no DNS server involved: the way printers, phones
+and laptops find each other (RFC 6762). It is a separate program, written
+to be read alongside the RFC; `MdnsResponder` holds the protocol's rules,
+each with the section it comes from.
+
+> java -cp target/jdnss-3.2.1.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
+
+Then, from any machine on the same network:
+
+> dns-sd -G v4 lab3.local         (macOS)
+> avahi-resolve -4 -n lab3.local  (Linux)
+> ping lab3.local
+
+* `--hostname` is the name to answer for; `.local` is added if it isn't
+  there. The default is `jdnss`.
+* `--interfaceName` picks the network interface, such as `en0`. The default
+  is the first one that is up, isn't loopback, can multicast and has an
+  IPv4 address. The answers are that interface's addresses.
+* It shares port 5353 with the machine's own mDNS daemon (mDNSResponder or
+  Avahi), so no root access or configuration is needed.
+* Replies go to the whole network by multicast, or straight to the asker
+  when every question sets the "QU" bit. They have no question section and
+  no error codes: a host that doesn't own a name stays silent.
+* Records the asker already lists, with at least half their TTL left, are
+  left out (known-answer suppression), and the other address family is
+  added to the additional section.
+* Queries from off the local link are ignored (RFC 6762 section 11).
+* Not yet: plain DNS clients such as `dig -p 5353` (legacy unicast),
+  probing and announcing, conflict handling, IPv6 multicast and DNS-SD
+  service discovery.
+
+`scripts/mdns-live-check.sh` starts JDNSSmDNS and looks its name up
+through this machine's own mDNS software. It needs a real network, so it
+isn't part of CI.
+
 ## System tests
 
 `scripts/system-test.sh` starts the real JDNSS and JDNSSResolver on

@@ -256,6 +256,14 @@ ask "$AUTH_PORT" one.test.com TXT
 expect_text '"this is a test"'
 finish
 
+# test.com has no $TTL and no TTL on its SOA line, so the SOA's TTL comes
+# from its minimum field (86400).  It was once sent as 4294967295.
+begin "SOA TTL comes from its minimum field"
+ask "$AUTH_PORT" test.com SOA
+expect_status NOERROR
+expect_text "^test\.com\.[[:space:]]+86400[[:space:]]+IN[[:space:]]+SOA"
+finish
+
 begin "missing name: NXDOMAIN with the SOA"
 ask "$AUTH_PORT" nope.test.com A
 expect_status NXDOMAIN

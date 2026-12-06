@@ -54,6 +54,33 @@ public class ParserTest {
     }
 
     @Test
+    public void soaWithNoTtlAnywhereUsesItsMinimumField() throws Exception {
+        // No $TTL and no TTL on the SOA line.  The SOA is read before its own
+        // minimum field, so it once got -1, sent as 4294967295 seconds.
+        String zoneText = String.join("\n",
+                "$ORIGIN test.com.",
+                "@ IN SOA ns1.test.com. hostmaster.test.com. ( 1 7200 3600 1209600 86400 )",
+                "www A 192.168.1.2");
+
+        BindZone zone = parseZone(zoneText, "test.com");
+
+        Assert.assertEquals(86400, zone.get(RRCode.SOA, "test.com").get(0).getTtl());
+        Assert.assertEquals(86400, zone.get(RRCode.A, "www.test.com").get(0).getTtl());
+    }
+
+    @Test
+    public void soaWithNoTtlOfItsOwnUsesTheZoneTtl() throws Exception {
+        String zoneText = String.join("\n",
+                "$ORIGIN test.com.",
+                "$TTL 300",
+                "@ IN SOA ns1.test.com. hostmaster.test.com. ( 1 7200 3600 1209600 86400 )");
+
+        BindZone zone = parseZone(zoneText, "test.com");
+
+        Assert.assertEquals(300, zone.get(RRCode.SOA, "test.com").get(0).getTtl());
+    }
+
+    @Test
     public void includeLoadsRecordsFromExternalFile() throws Exception {
         Path includeFile = Files.createTempFile("jdnss-include", ".zone");
         Files.writeString(includeFile, "api A 192.168.1.99\n", StandardCharsets.UTF_8);

@@ -9,7 +9,9 @@ import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -39,8 +41,17 @@ import java.util.function.UnaryOperator;
  * zone can't make us flood other servers (the 2020 NXNSAttack used
  * referrals that listed many name servers with no glue).
  *
- * Thread safety: the fields are immutable, and everything that changes
- * during one lookup lives in a Lookup object used by only one thread.
+ * Referrals are remembered ("known zones"), so a later question about
+ * www.example.com goes straight to example.com's servers instead of
+ * starting at the root again.  Only referrals that passed the checks
+ * above are kept, so a server can't plant a delegation outside its own
+ * zone.  A delegation is kept for the shortest TTL among its NS records
+ * and the glue it uses, and at most a day.  If a known zone's servers all
+ * fail, the lookup starts again at the root, in case the zone has moved.
+ *
+ * Thread safety: the known zones are kept in a thread-safe TtlCache, the
+ * other fields are immutable, and everything that changes during one
+ * lookup lives in a Lookup object used by only one thread.
  */
 final class IterativeResolver implements Resolver {
     private static final Logger logger = JDNSS.logger;
@@ -56,6 +67,7 @@ final class IterativeResolver implements Resolver {
     private static final int TYPE_NS = 2;
     private static final int TYPE_CNAME = 5;
     private static final int TYPE_SOA = 6;
+    private static final int TYPE_DS = 43;
     private static final int TYPE_RRSIG = 46;
     private static final int TYPE_NSEC = 47;
     private static final int TYPE_NSEC3 = 50;
@@ -67,9 +79,14 @@ final class IterativeResolver implements Resolver {
 
     private static final byte[] ROOT_ZONE = {0};
 
+    /** The most zones whose servers are remembered at once. */
+    static final int KNOWN_ZONES = 10_000;
+
     private final List<InetSocketAddress> rootServers;
     private final UpstreamQuery upstream;
     private final UnaryOperator<List<InetSocketAddress>> serverOrder;
+    /** Accepted referrals, by zone name in lowercase text. */
+    private final TtlCache<String, Delegation> knownZones;
 
     /** A resolver that starts from the real root servers. */
     IterativeResolver(final UpstreamTransport transport) {
@@ -82,9 +99,24 @@ final class IterativeResolver implements Resolver {
      */
     IterativeResolver(final List<InetSocketAddress> rootServers, final UpstreamQuery upstream,
                       final UnaryOperator<List<InetSocketAddress>> serverOrder) {
+        this(rootServers, upstream, serverOrder, new TtlCache<>(KNOWN_ZONES));
+    }
+
+    /** For tests: a clock they can move by hand. */
+    IterativeResolver(final List<InetSocketAddress> rootServers, final UpstreamQuery upstream,
+                      final UnaryOperator<List<InetSocketAddress>> serverOrder,
+                      final LongSupplier nowMillis) {
+        this(rootServers, upstream, serverOrder, new TtlCache<>(KNOWN_ZONES, nowMillis));
+    }
+
+    private IterativeResolver(final List<InetSocketAddress> rootServers,
+                              final UpstreamQuery upstream,
+                              final UnaryOperator<List<InetSocketAddress>> serverOrder,
+                              final TtlCache<String, Delegation> knownZones) {
         this.rootServers = List.copyOf(rootServers);
         this.upstream = upstream;
         this.serverOrder = serverOrder;
+        this.knownZones = knownZones;
     }
 
     private static List<InetSocketAddress> shuffled(final List<InetSocketAddress> servers) {
@@ -105,14 +137,46 @@ final class IterativeResolver implements Resolver {
     }
 
     /**
-     * The servers for one zone, as a referral described them.
+     * The servers for one zone, as a referral described them.  Shared
+     * between threads once it is in knownZones, so nothing in it is ever
+     * changed.
      *
-     * @param zone            the zone they serve
-     * @param addresses       addresses we may use (from the root hints or trusted glue)
+     * @param zone             the zone they serve
+     * @param addresses        addresses we may use (from the root hints or trusted glue)
      * @param namesWithoutGlue server names we would have to look up first
+     * @param ttl              how long, in seconds, the referral's records may be kept
      */
     private record Delegation(byte[] zone, List<InetSocketAddress> addresses,
-                              List<byte[]> namesWithoutGlue) {
+                              List<byte[]> namesWithoutGlue, long ttl) {
+        Delegation {
+            addresses = List.copyOf(addresses);
+            namesWithoutGlue = List.copyOf(namesWithoutGlue);
+        }
+    }
+
+    private static String zoneKey(final byte[] zone) {
+        return WireNames.toText(zone).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * The deepest zone at or above name whose servers we know, or null.
+     * The root isn't remembered: its servers come from the root hints.
+     */
+    private Delegation closestKnownZone(final byte[] name) {
+        byte[] zone = name;
+        while (zone != null && WireNames.labelCount(zone) > 0) {
+            TtlCache.Hit<Delegation> hit = knownZones.get(zoneKey(zone));
+            if (hit != null) {
+                return hit.value();
+            }
+            zone = WireNames.parentOf(zone);
+        }
+        return null;
+    }
+
+    private void remember(final Delegation delegation) {
+        knownZones.put(zoneKey(delegation.zone()), delegation,
+                Math.min(delegation.ttl(), CachingResolver.MAX_TTL));
     }
 
     /**
@@ -154,7 +218,7 @@ final class IterativeResolver implements Resolver {
             byte[] current = name;
 
             while (true) {
-                Step step = walkFromRoot(current, type, depth);
+                Step step = walkDown(current, type, depth);
                 DnsMessage reply = step.reply();
 
                 if (reply.rcode() == RCODE_NXDOMAIN) {
@@ -192,17 +256,41 @@ final class IterativeResolver implements Resolver {
             }
         }
 
-        /** Follows referrals from the root down to a server that answers. */
-        private Step walkFromRoot(final byte[] name, final int type, final int depth)
+        /**
+         * Follows referrals down to a server that answers, starting from the
+         * deepest zone above the name whose servers we know, or else the root.
+         */
+        private Step walkDown(final byte[] name, final int type, final int depth)
                 throws UpstreamFailureException {
-            Delegation servers = new Delegation(ROOT_ZONE, rootServers, List.of());
+            // DS records are held by the parent zone, not the child, so a DS
+            // question must start above the name.
+            byte[] searchFrom = TYPE_DS == type ? WireNames.parentOf(name) : name;
+            Delegation known = searchFrom == null ? null : closestKnownZone(searchFrom);
+            if (known != null) {
+                try {
+                    return walkFrom(known, name, type, depth);
+                } catch (UpstreamFailureException e) {
+                    if (queriesLeft == 0) {
+                        throw e;
+                    }
+                    // The zone may have moved to new servers: ask from the top.
+                    logger.debug("Known servers for {} failed ({}); starting again at the root",
+                            WireNames.toText(known.zone()), e.getMessage());
+                }
+            }
+            return walkFrom(new Delegation(ROOT_ZONE, rootServers, List.of(), 0), name, type, depth);
+        }
 
+        private Step walkFrom(final Delegation start, final byte[] name, final int type,
+                              final int depth) throws UpstreamFailureException {
+            Delegation servers = start;
             while (true) {
                 Step step = askServersFor(servers, name, type, depth);
                 if (step.referral() == null) {
                     return step;
                 }
                 servers = step.referral();
+                remember(servers);
                 logger.debug("Referred to {} for {}", WireNames.toText(servers.zone()),
                         WireNames.toText(name));
             }
@@ -358,6 +446,7 @@ final class IterativeResolver implements Resolver {
 
         byte[] child = null;
         List<byte[]> serverNames = new ArrayList<>();
+        long ttl = Long.MAX_VALUE; // the shortest TTL of the records used
         for (DnsMessage.WireRecord record : reply.authorities()) {
             if (record.type() != TYPE_NS || record.rrclass() != CLASS_IN) {
                 continue;
@@ -367,6 +456,7 @@ final class IterativeResolver implements Resolver {
             }
             if (WireNames.equalsIgnoreCase(record.name(), child)) {
                 serverNames.add(record.rdata()); // NS RDATA is the server's name
+                ttl = Math.min(ttl, record.ttl());
             }
         }
 
@@ -377,14 +467,16 @@ final class IterativeResolver implements Resolver {
         List<InetSocketAddress> addresses = new ArrayList<>();
         List<byte[]> namesWithoutGlue = new ArrayList<>();
         for (byte[] serverName : serverNames) {
-            List<InetSocketAddress> glue = trustedGlue(reply, serverName, zone);
+            List<DnsMessage.WireRecord> glue = trustedGlue(reply, serverName, zone);
             if (glue.isEmpty()) {
                 namesWithoutGlue.add(serverName);
-            } else {
-                addresses.addAll(glue);
+            }
+            for (DnsMessage.WireRecord record : glue) {
+                addresses.add(ipv4Address(record));
+                ttl = Math.min(ttl, record.ttl());
             }
         }
-        return new Delegation(child, addresses, namesWithoutGlue);
+        return new Delegation(child, addresses, namesWithoutGlue, ttl);
     }
 
     /**
@@ -402,26 +494,23 @@ final class IterativeResolver implements Resolver {
     }
 
     /**
-     * Addresses for serverName from the additional section, but only if
+     * The A records for serverName from the additional section, but only if
      * serverName is inside the zone of the server that sent them: com's
      * servers may tell us where ns.example.com is, not where ns.example.net is.
      */
-    private static List<InetSocketAddress> trustedGlue(final DnsMessage reply,
-                                                       final byte[] serverName,
-                                                       final byte[] zone) {
-        List<InetSocketAddress> addresses = new ArrayList<>();
+    private static List<DnsMessage.WireRecord> trustedGlue(final DnsMessage reply,
+                                                           final byte[] serverName,
+                                                           final byte[] zone) {
+        List<DnsMessage.WireRecord> glue = new ArrayList<>();
         if (!WireNames.isAtOrBelow(serverName, zone)) {
-            return addresses;
+            return glue;
         }
         for (DnsMessage.WireRecord record : reply.additionals()) {
-            if (isInternetRecordFor(record, serverName)) {
-                InetSocketAddress address = ipv4Address(record);
-                if (address != null) {
-                    addresses.add(address);
-                }
+            if (isInternetRecordFor(record, serverName) && ipv4Address(record) != null) {
+                glue.add(record);
             }
         }
-        return addresses;
+        return glue;
     }
 
     private static DnsMessage.WireRecord cnameAt(final DnsMessage reply, final byte[] name) {

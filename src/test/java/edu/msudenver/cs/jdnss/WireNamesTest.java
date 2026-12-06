@@ -171,4 +171,12 @@ public class WireNamesTest {
         Assert.assertEquals(2, WireNames.labelCount(n("example.com")));
         Assert.assertEquals(3, WireNames.labelCount(n("www.example.com")));
     }
+
+    @Test
+    public void theParentDropsTheFirstLabel() {
+        Assert.assertArrayEquals(n("example.com"), WireNames.parentOf(n("www.example.com")));
+        Assert.assertArrayEquals(n("com"), WireNames.parentOf(n("example.com")));
+        Assert.assertArrayEquals(n("."), WireNames.parentOf(n("com")));
+        Assert.assertNull("the root has no parent", WireNames.parentOf(n(".")));
+    }
 }

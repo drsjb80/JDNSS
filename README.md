@@ -135,6 +135,11 @@ Security notes:
 * One client question costs at most 32 upstream queries, follows at most 8
   CNAMEs, and nests name-server lookups at most 4 deep, so a malicious zone
   can't turn the resolver against other servers (NXNSAttack, CVE-2020-12662).
+* When resolving from the root, referrals are remembered too, so a later
+  question in a known zone goes straight to that zone's servers. Only
+  referrals that passed the bailiwick checks are kept, each for the shortest
+  TTL of its NS and glue records (at most a day). If a known zone's servers
+  stop answering, the lookup starts again at the root.
 * Each cached answer is used only for the question it answered. Extra
   records that came with it, such as name server addresses, are never used
   to answer other questions: trusting them that way is how caches get

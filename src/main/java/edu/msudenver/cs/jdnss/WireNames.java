@@ -161,6 +161,19 @@ final class WireNames {
         return count;
     }
 
+    /**
+     * The name with its first label removed: example.com for
+     * www.example.com, and the root for com.  The root has no parent, so
+     * for it the result is null.
+     */
+    static byte[] parentOf(final byte[] name) {
+        if (name.length == 0 || name[0] == 0) {
+            return null;
+        }
+        int firstLabelEnd = 1 + (name[0] & 0xff);
+        return java.util.Arrays.copyOfRange(name, firstLabelEnd, name.length);
+    }
+
     private static int toLowerAscii(final byte b) {
         int value = b & 0xff;
         if (value >= 'A' && value <= 'Z') {

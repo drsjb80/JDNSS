@@ -434,7 +434,7 @@ ask "$RESOLVER_PORT" test.com ANY
 expect_status REFUSED
 finish
 
-begin "recursion not desired: REFUSED (there is no cache to answer from)"
+begin "recursion not desired: REFUSED"
 ask "$RESOLVER_PORT" test.com A +norecurse
 expect_status REFUSED
 finish

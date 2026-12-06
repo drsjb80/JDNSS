@@ -90,6 +90,13 @@ public class IterativeResolverTest {
                 servers -> servers);
     }
 
+    /** As above, with a clock the test moves by hand. */
+    private static IterativeResolver resolverFor(final FakeNetwork network,
+                                                 final java.util.function.LongSupplier nowMillis) {
+        return new IterativeResolver(List.of(address(ROOT)), new UpstreamQuery(network),
+                servers -> servers, nowMillis);
+    }
+
     private static DnsMessage.Question question(final String name, final int type) {
         return new DnsMessage.Question(WireBytes.name(name, true), type, CLASS_IN);
     }
@@ -101,7 +108,12 @@ public class IterativeResolverTest {
     // ---- building replies ----
 
     private static byte[] rr(final String owner, final int type, final byte[] rdata) {
-        return new WireBytes().name(owner).u16(type).u16(CLASS_IN).u32(300)
+        return rr(owner, type, rdata, 300);
+    }
+
+    private static byte[] rr(final String owner, final int type, final byte[] rdata,
+                             final long ttl) {
+        return new WireBytes().name(owner).u16(type).u16(CLASS_IN).u32(ttl)
                 .u16(rdata.length).bytes(rdata).toByteArray();
     }
 
@@ -429,9 +441,11 @@ public class IterativeResolverTest {
 
         Assert.assertThrows(UpstreamFailureException.class, () ->
                 resolverFor(network).resolve(question("www.example.com", TYPE_A), false, false));
-        // Two queries (root, then com or net) per level, and the levels of
-        // nested server lookups stop at MAX_DEPTH, well inside the budget.
-        Assert.assertEquals(2 * (IterativeResolver.MAX_DEPTH + 1), network.asked.size());
+        // The nested server lookups stop at MAX_DEPTH, before the query
+        // budget runs out: without the depth limit, the loop would only
+        // stop when every one of the MAX_QUERIES had been sent.
+        Assert.assertTrue("sent " + network.asked.size(),
+                network.asked.size() < IterativeResolver.MAX_QUERIES);
     }
 
     @Test
@@ -555,5 +569,101 @@ public class IterativeResolverTest {
         }
         Assert.assertEquals(new java.util.HashSet<>(roots), new java.util.HashSet<>(network.asked));
         Assert.assertEquals(13, network.asked.size());
+    }
+
+    // ---- the delegation cache ----
+
+    @Test
+    public void aSecondQuestionInAKnownZoneGoesStraightToItsServers() throws Exception {
+        FakeNetwork network = internet().server(EXAMPLE_COM,
+                q -> answer(q, a(qname(q), "192.0.2.80")));
+        IterativeResolver resolver = resolverFor(network);
+
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+        resolver.resolve(question("mail.example.com", TYPE_A), false, false);
+
+        Assert.assertEquals(List.of(ROOT, COM, EXAMPLE_COM, EXAMPLE_COM), network.asked);
+    }
+
+    @Test
+    public void aKnownZoneIsUsedOnlyForNamesInsideIt() throws Exception {
+        FakeNetwork network = internet()
+                .server(EXAMPLE_COM, q -> answer(q, a(qname(q), "192.0.2.80")))
+                .server(EXAMPLE_NET, q -> answer(q, a(qname(q), "192.0.2.81")));
+        IterativeResolver resolver = resolverFor(network);
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+        network.asked.clear();
+
+        resolver.resolve(question("www.example.net", TYPE_A), false, false);
+
+        Assert.assertEquals(List.of(ROOT, NET, EXAMPLE_NET), network.asked);
+    }
+
+    @Test
+    public void aDelegationIsForgottenWhenItsShortestTtlRunsOut() throws Exception {
+        // The NS record lasts 300 seconds but its glue only 30, and the
+        // delegation can't outlive the addresses it uses.
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
+        FakeNetwork network = internet()
+                .server(COM, q -> reply(q, false, NOERROR, NONE,
+                        records(rr("example.com", TYPE_NS, WireBytes.name("ns.example.com", true), 300)),
+                        records(rr("ns.example.com", TYPE_A,
+                                IpLiteral.parse(EXAMPLE_COM).getAddress(), 30))))
+                .server(EXAMPLE_COM, q -> answer(q, a(qname(q), "192.0.2.80")));
+        IterativeResolver resolver = resolverFor(network, now::get);
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+
+        now.addAndGet(29_000);
+        network.asked.clear();
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+        Assert.assertEquals("still known at 29 seconds", List.of(EXAMPLE_COM), network.asked);
+
+        now.addAndGet(1_000);
+        network.asked.clear();
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+        // com's servers are still known (that referral lasts 300 seconds).
+        Assert.assertEquals("forgotten at 30", List.of(COM, EXAMPLE_COM), network.asked);
+    }
+
+    @Test
+    public void whenAKnownZonesServersStopAnsweringItStartsAgainAtTheRoot() throws Exception {
+        // example.com has moved to a new server since we cached its old one.
+        String newServer = "198.51.100.33";
+        boolean[] moved = {false};
+        FakeNetwork network = internet()
+                .server(COM, q -> moved[0]
+                        ? referral(q, "example.com", "ns2.example.com", newServer)
+                        : referral(q, "example.com", "ns.example.com", EXAMPLE_COM))
+                .server(EXAMPLE_COM, q -> moved[0] ? null : answer(q, a(qname(q), "192.0.2.80")))
+                .server(newServer, q -> answer(q, a(qname(q), "192.0.2.90")));
+        IterativeResolver resolver = resolverFor(network);
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+
+        moved[0] = true;
+        network.asked.clear();
+        DnsMessage result = resolver.resolve(question("www.example.com", TYPE_A), false, false);
+
+        Assert.assertArrayEquals(IpLiteral.parse("192.0.2.90").getAddress(),
+                result.answers().get(0).rdata());
+        Assert.assertEquals(List.of(EXAMPLE_COM, ROOT, COM, newServer), network.asked);
+    }
+
+    @Test
+    public void aDsQuestionGoesToTheParentZoneEvenWhenTheChildIsKnown() throws Exception {
+        // DS records for example.com live in com, not in example.com, so
+        // knowing example.com's servers must not send the question there.
+        FakeNetwork network = internet()
+                .server(COM, q -> q.questions().get(0).type() == TYPE_DS
+                        ? answer(q, rr("example.com", TYPE_DS, new byte[] {1, 2, 3, 4}))
+                        : referral(q, "example.com", "ns.example.com", EXAMPLE_COM))
+                .server(EXAMPLE_COM, q -> answer(q, a(qname(q), "192.0.2.80")));
+        IterativeResolver resolver = resolverFor(network);
+        resolver.resolve(question("www.example.com", TYPE_A), false, false);
+        network.asked.clear();
+
+        DnsMessage result = resolver.resolve(question("example.com", TYPE_DS), false, false);
+
+        Assert.assertEquals(1, result.answers().size());
+        Assert.assertEquals(List.of(COM), network.asked);
     }
 }

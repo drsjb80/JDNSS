@@ -27,6 +27,9 @@ public class RequestValidationTest {
     private static final int NOERROR = 0;
     private static final int FORMERR = 1;
     private static final int NOTIMP = 4;
+    private static final int REFUSED = 5;
+    private static final int TYPE_IXFR = 251;
+    private static final int TYPE_AXFR = 252;
 
     private static final int RD = 0x0100;
     private static final int QR = 0x8000;
@@ -207,6 +210,36 @@ public class RequestValidationTest {
 
         Assert.assertEquals(FORMERR, reply(request(RD, 1).bytes(opt(0, options)).toByteArray())
                 .rcode());
+    }
+
+    // ---- REFUSED: zone transfers are left out on purpose ----
+
+    /** A query for test.com with the given type. */
+    private static byte[] askFor(final int type) {
+        return new WireBytes().header(0x4242, 0, 1, 0, 0, 0)
+                .name(ZONE).u16(type).u16(CLASS_IN).toByteArray();
+    }
+
+    @Test
+    public void axfrIsRefused() throws Exception {
+        // JDNSS doesn't do zone transfers.  Answering REFUSED tells the
+        // client so plainly, instead of a lone SOA that looks like the start
+        // of a transfer that never finishes.
+        DnsMessage reply = reply(askFor(TYPE_AXFR));
+
+        Assert.assertEquals(REFUSED, reply.rcode());
+        Assert.assertTrue(reply.answers().isEmpty());
+        Assert.assertTrue(reply.authorities().isEmpty());
+        Assert.assertEquals(1, reply.questions().size());
+    }
+
+    @Test
+    public void ixfrIsRefused() throws Exception {
+        DnsMessage reply = reply(askFor(TYPE_IXFR));
+
+        Assert.assertEquals(REFUSED, reply.rcode());
+        Assert.assertTrue(reply.answers().isEmpty());
+        Assert.assertTrue(reply.authorities().isEmpty());
     }
 
     // ---- BADVERS ----

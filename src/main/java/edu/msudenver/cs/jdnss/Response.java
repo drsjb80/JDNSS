@@ -98,6 +98,11 @@ class Response {
         } else if (optRecord != null && optRecord.isBadVersion()) {
             // BADVERS: no records; our OPT record carries the error code.
             logger.debug("Answering BADVERS to an EDNS version we don't support");
+        } else if (asksForZoneTransfer(query.getQueries())) {
+            // JDNSS leaves zone transfers out on purpose.  A plain REFUSED
+            // says so; answering the question normally would send a lone
+            // SOA, which looks like a transfer that starts and never ends.
+            header.markRefused();
         } else {
             for (Queries q : query.getQueries()) {
                 if (!processQuery(q)) {
@@ -107,6 +112,19 @@ class Response {
         }
 
         finalizeHeader();
+    }
+
+    private static final int TYPE_IXFR = 251;
+    private static final int TYPE_AXFR = 252;
+
+    private static boolean asksForZoneTransfer(final Queries[] questions) {
+        for (Queries q : questions) {
+            final int type = q.getTypeCode();
+            if (TYPE_AXFR == type || TYPE_IXFR == type) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean processQuery(final Queries q) {

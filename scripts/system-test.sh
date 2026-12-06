@@ -289,6 +289,15 @@ ask "$AUTH_PORT" version.bind TXT CH
 expect_status REFUSED
 finish
 
+# Zone transfers are left out of JDNSS on purpose, so they're refused.
+# dig doesn't print the status of a failed transfer, so check that no
+# records came back.  (Before, a lone SOA came back and the transfer hung.)
+begin "zone transfer (AXFR): refused, no records"
+ask "$AUTH_PORT" test.com AXFR
+expect_text "Transfer failed"
+expect_no_text "IN[[:space:]]+SOA"
+finish
+
 begin "query over TCP"
 ask "$AUTH_PORT" www.test.com A +tcp
 expect_status NOERROR

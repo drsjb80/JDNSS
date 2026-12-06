@@ -104,17 +104,14 @@ class Response {
         } else if (optRecord != null && optRecord.isBadVersion()) {
             // BADVERS: no records; our OPT record carries the error code.
             logger.debug("Answering BADVERS to an EDNS version we don't support");
-        } else if (asksForZoneTransfer(query.getQueries())) {
+        } else if (isZoneTransfer(query.getQueries()[0])) {
             // JDNSS leaves zone transfers out on purpose.  A plain REFUSED
             // says so; answering the question normally would send a lone
             // SOA, which looks like a transfer that starts and never ends.
             header.markRefused();
         } else {
-            for (Queries q : query.getQueries()) {
-                if (!processQuery(q)) {
-                    break;
-                }
-            }
+            // Query has checked that there is exactly one question.
+            processQuery(query.getQueries()[0]);
         }
 
         reply = buildReply();
@@ -123,32 +120,26 @@ class Response {
     private static final int TYPE_IXFR = 251;
     private static final int TYPE_AXFR = 252;
 
-    private static boolean asksForZoneTransfer(final Queries[] questions) {
-        for (Queries q : questions) {
-            final int type = q.getTypeCode();
-            if (TYPE_AXFR == type || TYPE_IXFR == type) {
-                return true;
-            }
-        }
-        return false;
+    private static boolean isZoneTransfer(final Queries question) {
+        final int type = question.getTypeCode();
+        return TYPE_AXFR == type || TYPE_IXFR == type;
     }
 
-    private boolean processQuery(final Queries q) {
+    private void processQuery(final Queries q) {
         final String name = q.getName();
         final RRCode type = q.getType();
 
         if (!prepareQueryContext(name)) {
-            return false;
+            return;
         }
 
         if (!q.isKnownType()) {
             answerUnknownType(q.getTypeCode(), name);
-            return true;
+            return;
         }
 
         final ResolvedRecords resolvedRecords = resolveRecords(type, name);
         processResolvedRecords(resolvedRecords.name, type, resolvedRecords.records);
-        return true;
     }
 
     private boolean prepareQueryContext(final String name) {

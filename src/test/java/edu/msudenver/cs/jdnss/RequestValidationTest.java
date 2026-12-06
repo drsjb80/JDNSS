@@ -199,6 +199,22 @@ public class RequestValidationTest {
     }
 
     @Test
+    public void twoQuestionsGetFormerrWithNoQuestionEchoed() throws Exception {
+        // RFC 9619: a query asks one question.  A reply has only one RCODE
+        // and one AA bit, so it can't answer two, and a reply must not
+        // carry more than one question either.
+        byte[] request = new WireBytes().header(0x4242, RD, 2, 0, 0, 0)
+                .name(ZONE).u16(TYPE_A).u16(CLASS_IN)
+                .name(BIG).u16(TYPE_A).u16(CLASS_IN).toByteArray();
+
+        DnsMessage reply = reply(request);
+
+        Assert.assertEquals(FORMERR, reply.rcode());
+        Assert.assertTrue(reply.questions().isEmpty());
+        Assert.assertTrue(reply.answers().isEmpty());
+    }
+
+    @Test
     public void aQueryWithAnAnswerSectionGetsFormerr() throws Exception {
         byte[] request = new WireBytes().header(0x4242, RD, 1, 1, 0, 0)
                 .name(ZONE).u16(TYPE_A).u16(CLASS_IN)
@@ -370,26 +386,6 @@ public class RequestValidationTest {
 
         Assert.assertEquals(wholeLength, raw.length);
         Assert.assertEquals(0, DnsMessage.parse(raw).flags() & TC);
-    }
-
-    @Test
-    public void twoQuestionsKeepEachSectionTogether() throws Exception {
-        // Every answer comes before every authority record, whatever order
-        // the questions were answered in.
-        zoneUnderTest().add(ZONE, new NSRR(ZONE, 3600, "ns1.test.com"));
-        byte[] request = new WireBytes().header(0x4242, 0, 2, 0, 0, 0)
-                .name(ZONE).u16(TYPE_A).u16(CLASS_IN)
-                .name(BIG).u16(TYPE_A).u16(CLASS_IN).toByteArray();
-
-        Query query = new Query(request);
-        query.parseQueries("/127.0.0.1");
-        // Over TCP, so the size limit doesn't come into it.
-        DnsMessage reply = DnsMessage.parse(new AuthoritativeQueryHandler().handle(query, null, false));
-
-        Assert.assertEquals(1 + BIG_RRSET_SIZE, reply.answers().size());
-        for (DnsMessage.WireRecord answer : reply.answers()) {
-            Assert.assertEquals("every answer is an A record", TYPE_A, answer.type());
-        }
     }
 
     @Test

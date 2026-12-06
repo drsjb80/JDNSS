@@ -169,6 +169,15 @@ final class Query {
             return;
         }
 
+        // RFC 9619: and no more than one question.  A reply has one RCODE
+        // and one AA bit, so it can't answer two, and it must not carry
+        // more than one question, so none are echoed.
+        if (header.getNumQuestions() > 1) {
+            queries = new Queries[0];
+            header.markFormatError();
+            return;
+        }
+
         parseAdditionalRecords(message.additionals(), clientIPaddress);
     }
 

@@ -14,4 +14,6 @@ jdnss.iml
 
 # Other
 output.txt
+# Output of the graphify knowledge-graph tool
+graphify-out/
 /.metadata/

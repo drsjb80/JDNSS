@@ -279,7 +279,10 @@ public class ResponseTest {
     }
 
     @Test
-    public void dnssecAnswerSignatureCanBeDroppedWhenUdpPayloadIsSmall() throws Exception {
+    public void dnssecAnswerTooBigForUdpIsTruncatedToTheQuestion() throws Exception {
+        // The answer's RRSIG alone is over 512 bytes.  An answer without its
+        // signature is no use to a validating resolver, so nothing is sent
+        // but the question, with TC set.
         final Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecAZoneWithLargeSignature());
@@ -291,8 +294,9 @@ public class ResponseTest {
         final byte[] result = new Response(dnssecQuery, true).getBytes();
 
         Assert.assertEquals(0x02, unsignedByte(result[2]) & 0x02);
-        Assert.assertEquals(1, readUInt16(result, 6));
-        Assert.assertEquals(1, readUInt16(result, 10));
+        Assert.assertTrue(result.length <= 512);
+        Assert.assertEquals(0, readUInt16(result, 6));
+        Assert.assertEquals("only our OPT record", 1, readUInt16(result, 10));
     }
 
     @Test
@@ -314,7 +318,8 @@ public class ResponseTest {
     }
 
     @Test
-    public void dnssecAuthorityOverflowCanSetTruncationWhileHeaderAuthorityCountStaysZero() throws Exception {
+    public void negativeAnswerTooBigForUdpIsTruncatedToTheQuestion() throws Exception {
+        // The SOA's RRSIG in the authority section is over 512 bytes.
         final Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecNegativeZone());
@@ -323,16 +328,11 @@ public class ResponseTest {
                 RRCode.A, 64, true));
         missingQuery.parseQueries("");
 
-        final Response response = new Response(missingQuery, true);
-        final byte[] result = response.getBytes();
-
-        final Field numAuthoritiesField = Response.class.getDeclaredField("numAuthorities");
-        numAuthoritiesField.setAccessible(true);
-        final int internalAuthorityCount = (int) numAuthoritiesField.get(response);
+        final byte[] result = new Response(missingQuery, true).getBytes();
 
         Assert.assertEquals(0x02, unsignedByte(result[2]) & 0x02);
+        Assert.assertTrue(result.length <= 512);
         Assert.assertEquals(0, readUInt16(result, 8));
-        Assert.assertTrue(internalAuthorityCount > 0);
     }
 
     @Test

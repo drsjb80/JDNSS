@@ -45,10 +45,6 @@ class Header {
         numAnswers++;
     }
 
-    void incrementAdditionalCount() {
-        numAdditionals++;
-    }
-
     void setAuthorityCount(final int count) {
         numAuthorities = count;
     }
@@ -57,14 +53,10 @@ class Header {
         numAdditionals = count;
     }
 
-    void markTruncated() {
-        TC = true;
-    }
-
     /**
      * The whole reply didn't fit, so it will carry only the question (and
-     * an OPT record, which the caller counts again).  TC tells the client
-     * to ask again over TCP.
+     * an OPT record, which Response counts when it sets the additional
+     * count).  TC tells the client to ask again over TCP.
      */
     void markTruncatedToQuestionOnly() {
         TC = true;

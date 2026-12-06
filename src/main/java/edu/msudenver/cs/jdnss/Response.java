@@ -6,7 +6,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 
 enum ResponseSection {
     ANSWER, ADDITIONAL, AUTHORITY
@@ -20,28 +19,32 @@ class Response {
             Map.entry("", Collections.emptyList());
 
     private static final class SectionAppendPolicy {
-        private final boolean skipWhenOverflow;
         private final Consumer<byte[]> sectionUpdater;
         private final Runnable counterIncrementer;
 
-        private SectionAppendPolicy(final boolean skipWhenOverflow,
-                                    final Consumer<byte[]> sectionUpdater,
+        private SectionAppendPolicy(final Consumer<byte[]> sectionUpdater,
                                     final Runnable counterIncrementer) {
-            this.skipWhenOverflow = skipWhenOverflow;
             this.sectionUpdater = sectionUpdater;
             this.counterIncrementer = counterIncrementer;
         }
     }
 
+    private static final byte[] NO_RECORDS = new byte[0];
+
+    /*
+    The three sections are kept apart while records are added, and only
+    put together in buildReply, which is also the one place the reply's
+    size is checked.  (The answer count lives in the header.)
+    */
     private final Header header;
-    private byte[] additional;
-    private int numAdditionals;
-    private byte[] authority = new byte[0];
+    private byte[] answers = NO_RECORDS;
+    private byte[] authority = NO_RECORDS;
     private int numAuthorities;
+    private byte[] additional = NO_RECORDS;
+    private int numAdditionals;
     private Zone zone;
     private int minimum;
     private boolean DNSSEC = false;
-    private byte[] responses = new byte[0];
     // What every client can take over UDP, with or without EDNS.
     private static final int MINIMUM_UDP_PAYLOAD = 512;
     private int maximumPayload = MINIMUM_UDP_PAYLOAD;
@@ -49,6 +52,7 @@ class Response {
     private final boolean UDP;
     private final Query query;
     private final OPTRR optRecord;
+    private final byte[] reply;
     private static final Set<RRCode> DATA_RR_TYPES = EnumSet.of(
             RRCode.A,
             RRCode.NS,
@@ -113,7 +117,7 @@ class Response {
             }
         }
 
-        finalizeHeader();
+        reply = buildReply();
     }
 
     private static final int TYPE_IXFR = 251;
@@ -139,16 +143,11 @@ class Response {
 
         if (!q.isKnownType()) {
             answerUnknownType(q.getTypeCode(), name);
-            addAuthorities();
-            addAdditionals();
             return true;
         }
 
         final ResolvedRecords resolvedRecords = resolveRecords(type, name);
         processResolvedRecords(resolvedRecords.name, type, resolvedRecords.records);
-
-        addAuthorities();
-        addAdditionals();
         return true;
     }
 
@@ -199,13 +198,6 @@ class Response {
             // RFC 6891 section 6.2.3: a size below 512 is treated as 512.
             maximumPayload = Math.max(MINIMUM_UDP_PAYLOAD, optRecord.getPayloadSize());
         }
-    }
-
-    private void finalizeHeader() {
-        if (optRecord != null) {
-            header.incrementAdditionalCount();
-        }
-        header.build();
     }
 
     /*
@@ -302,7 +294,7 @@ class Response {
     private void maybeAddAnswerSignature(final boolean lastRecord, final RRCode type,
                                          final String name) {
         if (shouldAddAnswerSignature(lastRecord)) {
-            addRRSignature(type, name, responses, ResponseSection.ANSWER);
+            addRRSignature(type, name, answers, ResponseSection.ANSWER);
         }
     }
 
@@ -311,8 +303,7 @@ class Response {
     }
 
     private void appendAnswerRecord(final byte[] add) {
-        checkAndMarkUdpOverflow(responses.length, add.length);
-        responses = Utils.combine(responses, add);
+        answers = Utils.combine(answers, add);
         header.incrementNumAnswers();
     }
 
@@ -387,41 +378,6 @@ class Response {
         SOA = (SOARR) w.get(0);
         minimum = SOA.getMinimum();
         return true;
-    }
-
-    private void addAuthorities() {
-        addSectionToResponse(authority, numAuthorities, header::setAuthorityCount);
-    }
-
-    private void addAdditionals() {
-        addSectionToResponse(additional, numAdditionals, header::setAdditionalCount);
-    }
-
-    private void addSectionToResponse(final byte[] sectionData, final int sectionCount,
-                                      final IntConsumer setHeaderCount) {
-        logger.traceEntry();
-        logger.trace(sectionCount);
-
-        if (sectionCount <= 0) {
-            return;
-        }
-
-        if (!canAppendWholeSection(sectionData.length)) {
-            header.markTruncated();
-            return;
-        }
-
-        appendToResponsesAndSetCount(sectionData, sectionCount, setHeaderCount);
-    }
-
-    private boolean canAppendWholeSection(final int sectionLength) {
-        return !UDP || responses.length + sectionLength < maximumPayload;
-    }
-
-    private void appendToResponsesAndSetCount(final byte[] sectionData, final int sectionCount,
-                                              final IntConsumer setHeaderCount) {
-        responses = Utils.combine(responses, sectionData);
-        setHeaderCount.accept(sectionCount);
     }
 
     /**
@@ -512,8 +468,8 @@ class Response {
             return;
         }
 
-        appendSignedToSection(add, destination, policy.skipWhenOverflow,
-                policy.sectionUpdater, policy.counterIncrementer);
+        appendSignedToSection(add, destination, policy.sectionUpdater,
+                policy.counterIncrementer);
     }
 
     private SectionAppendPolicy resolveSectionAppendPolicy(final ResponseSection section) {
@@ -530,52 +486,28 @@ class Response {
     }
 
     private SectionAppendPolicy resolveAnswerAppendPolicy() {
-        return new SectionAppendPolicy(true,
-                combined -> responses = combined,
+        return new SectionAppendPolicy(
+                combined -> answers = combined,
                 header::incrementNumAnswers);
     }
 
     private SectionAppendPolicy resolveAuthorityAppendPolicy() {
-        return new SectionAppendPolicy(false,
+        return new SectionAppendPolicy(
                 combined -> authority = combined,
                 () -> numAuthorities++);
     }
 
     private SectionAppendPolicy resolveAdditionalAppendPolicy() {
-        return new SectionAppendPolicy(true,
+        return new SectionAppendPolicy(
                 combined -> additional = combined,
                 () -> numAdditionals++);
     }
 
     private void appendSignedToSection(final byte[] add, final byte[] destination,
-                                       final boolean skipWhenOverflow,
                                        final Consumer<byte[]> sectionUpdater,
                                        final Runnable counterIncrementer) {
-        if (shouldSkipSignedSection(add.length, skipWhenOverflow)) {
-            return;
-        }
-
         sectionUpdater.accept(Utils.combine(destination, add));
         counterIncrementer.run();
-    }
-
-    private boolean shouldSkipSignedSection(final int additionalLength,
-                                            final boolean skipWhenOverflow) {
-        final boolean overflow = checkAndMarkUdpOverflow(responses.length, additionalLength);
-        return overflow && skipWhenOverflow;
-    }
-
-    private boolean checkAndMarkUdpOverflow(final int currentLength, final int additionalLength) {
-        if (!UDP) {
-            return false;
-        }
-
-        if (currentLength + additionalLength > maximumPayload) {
-            header.markTruncated();
-            return true;
-        }
-
-        return false;
     }
 
     private void addNSECRecords(final String name) {
@@ -647,7 +579,7 @@ class Response {
     }
 
     private void appendCnameRecord(final String name, final List<RR> cnameRecords) {
-        responses = Utils.combine(responses, cnameRecords.get(0).getBytes(name, minimum));
+        answers = Utils.combine(answers, cnameRecords.get(0).getBytes(name, minimum));
         header.incrementNumAnswers();
     }
 
@@ -703,32 +635,61 @@ class Response {
 
 
     byte[] getBytes() {
-        logger.traceEntry();
-        final byte[] whole = appendOptRecordIfPresent(buildResponseBytes(responses));
-        if (!UDP || whole.length <= maximumPayload) {
+        return reply.clone();
+    }
+
+    /*
+    Put the reply together.  Over UDP it must not be bigger than the client
+    said it can take (RFC 6891 section 7), so, while it's too big:
+
+    1. Leave out the additional section.  Those records are extra help
+       (such as a mail server's addresses), not what was asked for, so the
+       reply isn't marked truncated (RFC 2181 section 9).
+    2. Send only the question, with TC set, so the client asks again over
+       TCP.
+
+    Our OPT record is always kept.  This is the only place the size is
+    checked.
+    */
+    private byte[] buildReply() {
+        final byte[] whole = assemble(answers, authority, numAuthorities,
+                additional, numAdditionals);
+        if (fits(whole)) {
             return whole;
         }
 
-        /*
-        RFC 6891 section 7 and RFC 2181 section 9: never send more over UDP
-        than the client said it can take.  The checks made while adding
-        records don't catch everything (the answer section isn't checked),
-        so this last check makes sure: send just the question, with TC set,
-        and the client asks again over TCP.
-        */
-        logger.debug("Reply of {} bytes is over the client's {}: truncating",
+        logger.debug("Reply of {} bytes is over the client's {}: leaving out additional records",
                 whole.length, maximumPayload);
+        final byte[] withoutAdditional = assemble(answers, authority, numAuthorities,
+                NO_RECORDS, 0);
+        if (fits(withoutAdditional)) {
+            return withoutAdditional;
+        }
+
+        logger.debug("Still too big: sending only the question, truncated");
         header.markTruncatedToQuestionOnly();
-        finalizeHeader();
-        return appendOptRecordIfPresent(buildResponseBytes(new byte[0]));
+        return assemble(NO_RECORDS, NO_RECORDS, 0, NO_RECORDS, 0);
     }
 
-    private byte[] buildResponseBytes(final byte[] records) {
-        byte[] responseBytes = new byte[0];
-        responseBytes = Utils.combine(responseBytes, header.getHeader());
+    private boolean fits(final byte[] candidate) {
+        return !UDP || candidate.length <= maximumPayload;
+    }
+
+    /** The wire bytes of a reply with these sections, after setting the header's counts. */
+    private byte[] assemble(final byte[] answerSection,
+                            final byte[] authoritySection, final int authorityCount,
+                            final byte[] additionalSection, final int additionalCount) {
+        header.setAuthorityCount(authorityCount);
+        // Our OPT record goes at the end of the additional section.
+        header.setAdditionalCount(additionalCount + (optRecord == null ? 0 : 1));
+        header.build();
+
+        byte[] responseBytes = header.getHeader();
         responseBytes = Utils.combine(responseBytes, query.buildResponseQueries());
-        responseBytes = Utils.combine(responseBytes, records);
-        return responseBytes;
+        responseBytes = Utils.combine(responseBytes, answerSection);
+        responseBytes = Utils.combine(responseBytes, authoritySection);
+        responseBytes = Utils.combine(responseBytes, additionalSection);
+        return appendOptRecordIfPresent(responseBytes);
     }
 
     private byte[] appendOptRecordIfPresent(final byte[] responseBytes) {

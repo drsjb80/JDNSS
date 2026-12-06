@@ -38,6 +38,8 @@ public class RequestValidationTest {
 
     private static final String BIG = "big.test.com";
     private static final int BIG_RRSET_SIZE = 60;
+    private static final String MAIL = "mail.test.com";
+    private static final int TYPE_MX = 15;
     private static final int TC = 0x0200;
     private static final int OPCODE_UNKNOWN = 15 << 11;
     private static final int AA = 0x0400;
@@ -58,6 +60,12 @@ public class RequestValidationTest {
         for (int i = 1; i <= BIG_RRSET_SIZE; i++) {
             zone.add(BIG, new ARR(BIG, 3600, "10.0.0." + i));
         }
+        // One MX whose host has so many addresses that they can't all go
+        // in the additional section of a 512-byte reply.
+        zone.add(ZONE, new MXRR(ZONE, 3600, MAIL, 10));
+        for (int i = 1; i <= BIG_RRSET_SIZE; i++) {
+            zone.add(MAIL, new ARR(MAIL, 3600, "10.0.1." + i));
+        }
         live.put(ZONE, zone);
     }
 
@@ -66,6 +74,10 @@ public class RequestValidationTest {
         Map<String, Zone> live = bindZones();
         live.clear();
         live.putAll(originalZones);
+    }
+
+    private static BindZone zoneUnderTest() throws Exception {
+        return (BindZone) bindZones().get(ZONE);
     }
 
     @SuppressWarnings("unchecked")
@@ -317,6 +329,67 @@ public class RequestValidationTest {
         Assert.assertTrue("over 100 bytes, got " + raw.length, raw.length > 100);
         Assert.assertEquals(0, reply.flags() & TC);
         Assert.assertEquals(1, reply.answers().size());
+    }
+
+    /** A UDP query for test.com MX, with an OPT offering {@code payload} bytes. */
+    private static byte[] askForMx(final int payload) {
+        return new WireBytes().header(0x4242, 0, 1, 0, 0, 1)
+                .name(ZONE).u16(TYPE_MX).u16(CLASS_IN)
+                .u8(0).u16(TYPE_OPT).u16(payload).u32(0).u16(0).toByteArray();
+    }
+
+    @Test
+    public void additionalRecordsThatDontFitAreDroppedWithoutTc() throws Exception {
+        // RFC 2181 section 9: TC is for when the records the client asked
+        // for don't fit.  The mail server's addresses are extra help, so
+        // they're left out quietly; the client can ask for them.
+        byte[] raw = rawReply(askForMx(512));
+        DnsMessage reply = DnsMessage.parse(raw);
+
+        Assert.assertTrue("at most 512 bytes, got " + raw.length, raw.length <= 512);
+        Assert.assertEquals("no TC", 0, reply.flags() & TC);
+        Assert.assertEquals(1, reply.answers().size());
+        Assert.assertEquals("only our OPT record", 1, reply.additionals().size());
+        Assert.assertNotNull(optIn(reply));
+    }
+
+    @Test
+    public void additionalRecordsAreSentWhenThereIsRoom() throws Exception {
+        DnsMessage reply = DnsMessage.parse(rawReply(askForMx(4096)));
+
+        Assert.assertEquals(0, reply.flags() & TC);
+        Assert.assertEquals("the addresses and our OPT", BIG_RRSET_SIZE + 1,
+                reply.additionals().size());
+    }
+
+    @Test
+    public void aReplyOfExactlyTheClientsLimitIsSentWhole() throws Exception {
+        int wholeLength = rawReply(askForMx(4096)).length;
+
+        byte[] raw = rawReply(askForMx(wholeLength));
+
+        Assert.assertEquals(wholeLength, raw.length);
+        Assert.assertEquals(0, DnsMessage.parse(raw).flags() & TC);
+    }
+
+    @Test
+    public void twoQuestionsKeepEachSectionTogether() throws Exception {
+        // Every answer comes before every authority record, whatever order
+        // the questions were answered in.
+        zoneUnderTest().add(ZONE, new NSRR(ZONE, 3600, "ns1.test.com"));
+        byte[] request = new WireBytes().header(0x4242, 0, 2, 0, 0, 0)
+                .name(ZONE).u16(TYPE_A).u16(CLASS_IN)
+                .name(BIG).u16(TYPE_A).u16(CLASS_IN).toByteArray();
+
+        Query query = new Query(request);
+        query.parseQueries("/127.0.0.1");
+        // Over TCP, so the size limit doesn't come into it.
+        DnsMessage reply = DnsMessage.parse(new AuthoritativeQueryHandler().handle(query, null, false));
+
+        Assert.assertEquals(1 + BIG_RRSET_SIZE, reply.answers().size());
+        for (DnsMessage.WireRecord answer : reply.answers()) {
+            Assert.assertEquals("every answer is an A record", TYPE_A, answer.type());
+        }
     }
 
     @Test

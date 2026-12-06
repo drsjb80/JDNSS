@@ -1,0 +1,143 @@
+package edu.msudenver.cs.jdnss;
+
+import edu.msudenver.cs.jclo.JCLO;
+
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * A Multicast DNS responder (RFC 6762): it answers "what is the address
+ * of jdnss.local?" for every host on the local network, with no DNS
+ * server involved.  It is separate from JDNSS and JDNSSResolver, and
+ * written to be read: MdnsResponder holds the protocol's rules.
+ *
+ *   java -cp jdnss.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
+ *
+ * then, from another machine on the same network:
+ *
+ *   dns-sd -G v4 lab3.local         (macOS)
+ *   avahi-resolve -4 -n lab3.local  (Linux)
+ *   ping lab3.local
+ */
+final class JDNSSmDNS {
+    private static final String LOCAL = ".local";
+    /** IPv4 link-local (RFC 3927) and IPv6 link-local (RFC 4291) addresses are always on the link. */
+    private static final String[] LINK_LOCAL = {"169.254.0.0/16", "fe80::/10"};
+
+    private JDNSSmDNS() {
+        throw new UnsupportedOperationException("Run main()");
+    }
+
+    public static void main(final String[] args) {
+        MdnsArgs mdnsArgs = new MdnsArgs();
+        JCLO jclo = new JCLO(mdnsArgs);
+        jclo.parse(args);
+
+        if (mdnsArgs.help) {
+            System.out.println(jclo.usage());
+            return;
+        }
+        if (mdnsArgs.version) {
+            System.out.println(new Version().getVersion());
+            return;
+        }
+
+        JDNSS.applyLogLevel(mdnsArgs.logLevel);
+
+        try {
+            NetworkInterface networkInterface = chooseInterface(mdnsArgs.interfaceName);
+            MdnsResponder responder = responderFor(networkInterface, mdnsArgs.hostname);
+            MdnsLink link = MulticastMdnsLink.open(networkInterface);
+            System.out.println("JDNSSmDNS: answering for " + localName(mdnsArgs.hostname)
+                    + " " + Collections.list(networkInterface.getInetAddresses())
+                    + " on " + networkInterface.getName());
+            new MdnsServer(link, responder).run();
+        } catch (IllegalArgumentException | IOException e) {
+            System.err.println("JDNSSmDNS: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    /**
+     * A responder that answers for hostname with the interface's addresses,
+     * and only to hosts on the interface's link.
+     */
+    static MdnsResponder responderFor(final NetworkInterface networkInterface,
+                                      final String hostname) throws UnknownHostException {
+        List<InetAddress> addresses = Collections.list(networkInterface.getInetAddresses());
+        HostRecords records = HostRecords.forHost(localName(hostname), addresses);
+        ClientAllowList onLink = onLink(prefixesOf(networkInterface));
+        return new MdnsResponder(records, onLink::allows);
+    }
+
+    /** "lab3" becomes "lab3.local"; "lab3.local" stays as it is. */
+    static String localName(final String hostname) {
+        if (hostname.toLowerCase(Locale.ROOT).endsWith(LOCAL)) {
+            return hostname;
+        }
+        return hostname + LOCAL;
+    }
+
+    /**
+     * The addresses on our link: the networks of the interface's own
+     * addresses, plus link-local addresses, which are on every link.
+     *
+     * @param interfacePrefixes CIDR prefixes such as "192.168.1.50/24"
+     */
+    static ClientAllowList onLink(final List<String> interfacePrefixes) {
+        List<String> prefixes = new ArrayList<>(interfacePrefixes);
+        Collections.addAll(prefixes, LINK_LOCAL);
+        return new ClientAllowList(prefixes.toArray(new String[0]));
+    }
+
+    private static List<String> prefixesOf(final NetworkInterface networkInterface)
+            throws UnknownHostException {
+        List<String> prefixes = new ArrayList<>();
+        for (InterfaceAddress address : networkInterface.getInterfaceAddresses()) {
+            // Rebuilt from its bytes to drop an IPv6 scope such as "%en0",
+            // which isn't part of a CIDR prefix.  No lookup: these are bytes.
+            InetAddress plain = InetAddress.getByAddress(address.getAddress().getAddress());
+            prefixes.add(plain.getHostAddress() + "/" + address.getNetworkPrefixLength());
+        }
+        return prefixes;
+    }
+
+    /**
+     * The interface named, or else the first that is up, isn't loopback,
+     * can multicast and has an IPv4 address.
+     */
+    static NetworkInterface chooseInterface(final String name) throws SocketException {
+        if (!name.isEmpty()) {
+            NetworkInterface named = NetworkInterface.getByName(name);
+            if (named == null) {
+                throw new IllegalArgumentException("no network interface named " + name);
+            }
+            return named;
+        }
+        for (NetworkInterface candidate : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+            if (candidate.isUp() && !candidate.isLoopback() && candidate.supportsMulticast()
+                    && hasIpv4(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalArgumentException("no network interface can multicast; try --interfaceName");
+    }
+
+    private static boolean hasIpv4(final NetworkInterface networkInterface) {
+        for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
+            if (address instanceof Inet4Address) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

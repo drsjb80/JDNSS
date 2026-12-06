@@ -160,6 +160,7 @@ Then, from any machine on the same network:
 
 > dns-sd -G v4 lab3.local         (macOS)
 > avahi-resolve -4 -n lab3.local  (Linux)
+> dig @224.0.0.251 -p 5353 lab3.local
 > ping lab3.local
 
 * `--hostname` is the name to answer for; `.local` is added if it isn't
@@ -175,13 +176,18 @@ Then, from any machine on the same network:
 * Records the asker already lists, with at least half their TTL left, are
   left out (known-answer suppression), and the other address family is
   added to the additional section.
+* A plain DNS client such as dig, which asks from a port other than 5353,
+  gets an ordinary DNS reply sent straight back to it ("legacy unicast",
+  RFC 6762 section 6.7): its ID and question are repeated, TTLs are at most
+  10 seconds, and the cache-flush bit is left off. Send dig's query to the
+  group, 224.0.0.251: a query sent to the host's own address may be
+  delivered to the machine's mDNS daemon instead, which shares the port.
 * Queries from off the local link are ignored (RFC 6762 section 11).
-* Not yet: plain DNS clients such as `dig -p 5353` (legacy unicast),
-  probing and announcing, conflict handling, IPv6 multicast and DNS-SD
+* Not yet: probing and announcing, conflict handling, IPv6 multicast and DNS-SD
   service discovery.
 
 `scripts/mdns-live-check.sh` starts JDNSSmDNS and looks its name up
-through this machine's own mDNS software. It needs a real network, so it
+through this machine's own mDNS software, and with dig. It needs a real network, so it
 isn't part of CI.
 
 ## System tests

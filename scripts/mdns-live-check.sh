@@ -9,8 +9,9 @@
 #   mvn -B package -DskipTests        # build the jar first
 #   scripts/mdns-live-check.sh [interface]
 #
-# Needs dns-sd (macOS) or avahi-resolve (Linux, with avahi-daemon running).
-# Exit status: 0 if the name resolved to one of our addresses, 1 otherwise.
+# Uses dns-sd (macOS) or avahi-resolve (Linux, with avahi-daemon running).
+# Also asks with dig, as a plain DNS client, if dig is installed.
+# Exit status: 0 if every lookup gave one of our addresses, 1 otherwise.
 
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -58,27 +59,48 @@ if ! grep -q "answering for" "$SCRATCH/mdns.log"; then
 fi
 cat "$SCRATCH/mdns.log"
 
-# Ask through the system's mDNS software.  dns-sd -G never exits by
-# itself, so it runs in the background and is stopped after a few seconds.
+FAILURES=0
+OUR_ADDRESSES=$(grep -o '/[0-9]*\.[0-9]*\.[0-9]*\.[0-9]*' "$SCRATCH/mdns.log" | tr -d /)
+
+# check NAME ANSWER_FILE: passes if the answer gives one of the IPv4
+# addresses JDNSSmDNS said it has.
+check() {
+    for address in $OUR_ADDRESSES; do
+        if grep -q "$HOST.local.*[[:space:]]$address\([[:space:]]\|$\)" "$2"; then
+            echo "PASS: $1: $HOST.local resolved to $address"
+            return
+        fi
+    done
+    echo "FAIL: $1: $HOST.local didn't resolve to our address:" >&2
+    cat "$2" >&2
+    FAILURES=$((FAILURES + 1))
+}
+
+# 1. Through the system's mDNS software.  dns-sd -G never exits by itself,
+# so it runs in the background and is stopped after a few seconds.
 if command -v dns-sd > /dev/null; then
-    dns-sd -G v4 "$HOST.local" > "$SCRATCH/answer" 2>&1 &
+    dns-sd -G v4 "$HOST.local" > "$SCRATCH/system" 2>&1 &
     LOOKUP_PID=$!
     sleep 3
     kill "$LOOKUP_PID" 2>/dev/null
+    wait "$LOOKUP_PID" 2>/dev/null
+    check "dns-sd" "$SCRATCH/system"
 elif command -v avahi-resolve > /dev/null; then
-    timeout 5 avahi-resolve -4 -n "$HOST.local" > "$SCRATCH/answer" 2>&1
+    timeout 5 avahi-resolve -4 -n "$HOST.local" > "$SCRATCH/system" 2>&1
+    check "avahi-resolve" "$SCRATCH/system"
 else
-    echo "SKIP: neither dns-sd nor avahi-resolve is installed" >&2
-    exit 0
+    echo "SKIP: neither dns-sd nor avahi-resolve is installed"
 fi
 
-# The answer must be one of the IPv4 addresses JDNSSmDNS said it has.
-for address in $(grep -o '/[0-9]*\.[0-9]*\.[0-9]*\.[0-9]*' "$SCRATCH/mdns.log" | tr -d /); do
-    if grep -q "$HOST.local.*[[:space:]]$address\([[:space:]]\|$\)" "$SCRATCH/answer"; then
-        echo "PASS: $HOST.local resolved to $address"
-        exit 0
-    fi
-done
-echo "FAIL: $HOST.local didn't resolve to our address:" >&2
-cat "$SCRATCH/answer" >&2
-exit 1
+# 2. As a plain DNS client (legacy unicast, RFC 6762 section 6.7): dig
+# sends from an ordinary port to the mDNS group, and we reply to it alone.
+if command -v dig > /dev/null; then
+    dig +time=3 +tries=1 @224.0.0.251 -p 5353 "$HOST.local" A > "$SCRATCH/dig" 2>&1
+    check "dig" "$SCRATCH/dig"
+else
+    echo "SKIP: dig is not installed"
+fi
+
+if [ "$FAILURES" -ne 0 ]; then
+    exit 1
+fi

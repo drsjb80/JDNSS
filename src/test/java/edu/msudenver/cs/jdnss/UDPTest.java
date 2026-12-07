@@ -14,6 +14,7 @@ import java.net.InetAddress;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.mockito.Mockito.mock;
@@ -47,9 +48,9 @@ public class UDPTest {
         private boolean exited;
 
         TestUDP(final byte[] payload, final boolean failFirstReceive) {
+            super(mock(DatagramSocket.class), new AuthoritativeQueryHandler(), () -> null);
             this.payload = payload;
             this.failFirstReceive = failFirstReceive;
-            this.dsocket = mock(DatagramSocket.class);
         }
 
         @Override
@@ -103,7 +104,7 @@ public class UDPTest {
             seenLength.complete(received.buffer().length);
             return new byte[] {1};
         };
-        UDP udp = new UDP(loopbackParts(0), recordLength);
+        UDP udp = UDP.listen(loopbackParts(0), recordLength, Executors::newSingleThreadExecutor);
         udp.start();
         try (DatagramSocket client = new DatagramSocket()) {
             client.send(new DatagramPacket(query, query.length,
@@ -147,7 +148,7 @@ public class UDPTest {
     public void waitForCompletionReturnsWhenTaskFinishesOnAnotherThread() throws Exception {
         CompletableFuture<Void> future = new CompletableFuture<>();
         CountDownLatch waiterStarted = new CountDownLatch(1);
-        UDP udp = new UDP();
+        UDP udp = withoutASocket();
 
         Thread waiter = new Thread(() -> {
             waiterStarted.countDown();
@@ -170,7 +171,7 @@ public class UDPTest {
         future.completeExceptionally(failure);
 
         try (CapturedLog log = CapturedLog.start()) {
-            new UDP().waitForCompletion(future);
+            withoutASocket().waitForCompletion(future);
             Assert.assertTrue(log.hasErrorCausedBy(failure));
         }
     }
@@ -180,7 +181,7 @@ public class UDPTest {
     public void waitForCompletionKeepsInterruptStatus() throws Exception {
         CompletableFuture<Void> neverDone = new CompletableFuture<>();
         boolean[] stillInterrupted = new boolean[1];
-        UDP udp = new UDP();
+        UDP udp = withoutASocket();
 
         Thread waiter = new Thread(() -> {
             Thread.currentThread().interrupt();
@@ -193,6 +194,11 @@ public class UDPTest {
         Assert.assertTrue(stillInterrupted[0]);
     }
 
+    /** For tests of waitForCompletion, which needs no socket. */
+    private static UDP withoutASocket() {
+        return new UDP(null, new AuthoritativeQueryHandler(), Executors::newSingleThreadExecutor);
+    }
+
     private static String[] loopbackParts(final int port) {
         return new String[] {"UDP", "127.0.0.1", Integer.toString(port)};
     }
@@ -200,7 +206,7 @@ public class UDPTest {
     // timeout only turns a hang (the old busy loop) into a failure
     @Test(timeout = 5000)
     public void runReturnsInsteadOfSpinningOnceTheSocketIsClosed() throws Exception {
-        UDP udp = new UDP(loopbackParts(0));
+        UDP udp = UDP.listen(loopbackParts(0));
         udp.shutdown();
 
         udp.run(); // before the fix: receive() failed instantly, forever
@@ -211,7 +217,8 @@ public class UDPTest {
     @Test(timeout = 5000)
     public void shutdownWakesAListenerBlockedInReceive() throws Exception {
         CountDownLatch receiving = new CountDownLatch(1);
-        UDP udp = new UDP(loopbackParts(0)) {
+        DatagramSocket socket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+        UDP udp = new UDP(socket, new AuthoritativeQueryHandler(), Executors::newSingleThreadExecutor) {
             @Override
             void receivePacket(final DatagramPacket packet) throws IOException {
                 receiving.countDown();
@@ -228,12 +235,12 @@ public class UDPTest {
     }
 
     @Test
-    public void constructorFailsWhenThePortIsAlreadyTaken() throws Exception {
+    public void listenFailsWhenThePortIsAlreadyTaken() throws Exception {
         try (DatagramSocket taken = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
             String[] parts = loopbackParts(taken.getLocalPort());
 
             UncheckedIOException e = Assert.assertThrows(UncheckedIOException.class,
-                    () -> new UDP(parts));
+                    () -> UDP.listen(parts));
 
             Assert.assertTrue(e.getMessage(),
                     e.getMessage().contains("127.0.0.1@" + taken.getLocalPort()));

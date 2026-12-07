@@ -16,34 +16,32 @@ import java.util.function.Supplier;
  */
 class UDP extends Thread
 {
-    DatagramSocket dsocket;
+    final DatagramSocket dsocket;
     final Logger logger = JDNSS.logger;
     private final QueryHandler handler;
     private final Supplier<ExecutorService> poolFactory;
 
-    UDP() { // for tests, which supply their own socket
-        this.handler = new AuthoritativeQueryHandler();
-        this.poolFactory = UDP::fixedSizePool;
-    }
-
-    public UDP(String[] parts) {
-        this(parts, new AuthoritativeQueryHandler());
-    }
-
-    UDP(String[] parts, QueryHandler handler) {
-        this(parts, handler, UDP::fixedSizePool);
+    /**
+     * Binds the socket now, on the caller's thread, so a port that is
+     * taken or privileged stops startup with a clear message.  Binding
+     * here rather than in a constructor means no half-made UDP is left
+     * behind when it fails.
+     */
+    static UDP listen(final String[] parts) {
+        return listen(parts, new AuthoritativeQueryHandler(), UDP::fixedSizePool);
     }
 
     /**
      * @param poolFactory makes the executor that runs one task per query;
      *                    the resolver uses virtual threads
      */
-    UDP(String[] parts, QueryHandler handler, Supplier<ExecutorService> poolFactory) {
-        this.handler = handler;
-        this.poolFactory = poolFactory;
+    static UDP listen(final String[] parts, final QueryHandler handler,
+                      final Supplier<ExecutorService> poolFactory) {
         NetworkBinding binding = NetworkBinding.fromParts(parts);
         try {
-            dsocket = new DatagramSocket(binding.getPort(), InetAddress.getByName(binding.getHost()));
+            DatagramSocket socket = new DatagramSocket(binding.getPort(),
+                    InetAddress.getByName(binding.getHost()));
+            return new UDP(socket, handler, poolFactory);
         } catch (IOException ioe) {
             // Fail at startup with a clear message.  Logging and carrying on
             // left a listener with no socket, which died on its first receive
@@ -51,6 +49,14 @@ class UDP extends Thread
             throw new UncheckedIOException("Cannot listen on UDP "
                     + binding.getHost() + "@" + binding.getPort(), ioe);
         }
+    }
+
+    /** Takes an already-bound socket; use listen() to make one. */
+    UDP(final DatagramSocket socket, final QueryHandler handler,
+        final Supplier<ExecutorService> poolFactory) {
+        this.dsocket = socket;
+        this.handler = handler;
+        this.poolFactory = poolFactory;
     }
 
     /**

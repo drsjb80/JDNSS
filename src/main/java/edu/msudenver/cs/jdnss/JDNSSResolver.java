@@ -111,7 +111,7 @@ final class JDNSSResolver {
 
     private static void startListener(final String[] parts, final QueryHandler handler) {
         if ("UDP".equals(parts[0])) {
-            new UDP(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
+            UDP.listen(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
         } else {
             TCP.listen(parts, handler, Executors::newVirtualThreadPerTaskExecutor).start();
         }

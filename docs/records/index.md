@@ -28,7 +28,7 @@ Group | Types
 [The zone itself](soa) | SOA
 [Mail](mx) | MX
 [Services](srv) | SRV
-Text and host information | TXT, HINFO
+[Text and host information](text) | TXT, HINFO
 Security policy | CAA, TLSA
 DNSSEC | DNSKEY, DS, RRSIG, NSEC, NSEC3, NSEC3PARAM
 EDNS | OPT, which is never in a zone file

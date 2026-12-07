@@ -9,7 +9,7 @@ import java.util.Base64;
 
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class DNSKEYRR extends RR {
+class DNSKEYRR extends BaseRR {
     @Getter
     private final int flags;
     @Getter
@@ -30,7 +30,7 @@ class DNSKEYRR extends RR {
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         byte[] a = new byte[0];
         a = Utils.combine(a, Utils.getTwoBytes(flags, 2));
         a = Utils.combine(a, Utils.getByte(protocol, 1));

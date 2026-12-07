@@ -21,14 +21,14 @@ public class NSRRTest {
     @Test
     public void typeCodeIsNS() {
         NSRR ns = new NSRR("example.com", 3600, "ns1.example.com");
-        Assert.assertEquals(RRCode.NS, ns.getType());
+        Assert.assertEquals(RRCode.NS, ns.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 86400;
         NSRR ns = new NSRR("example.com", ttl, "ns1.example.com");
-        Assert.assertEquals(ttl, ns.getTtl());
+        Assert.assertEquals(ttl, ns.ttl());
     }
 
     @Test

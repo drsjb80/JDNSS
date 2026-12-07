@@ -35,13 +35,13 @@ public class ARRTest {
     @Test
     public void typeCodeIsA() {
         ARR arr = new ARR("example.com", 3600, "192.0.2.1");
-        Assert.assertEquals(RRCode.A, arr.getType());
+        Assert.assertEquals(RRCode.A, arr.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         ARR arr = new ARR("example.com", ttl, "192.0.2.1");
-        Assert.assertEquals(ttl, arr.getTtl());
+        Assert.assertEquals(ttl, arr.ttl());
     }
 }

@@ -21,14 +21,14 @@ public class HINFORRTest {
     @Test
     public void typeCodeIsHINFO() {
         HINFORR hinfo = new HINFORR("example.com", 3600, "Intel", "Linux");
-        Assert.assertEquals(RRCode.HINFO, hinfo.getType());
+        Assert.assertEquals(RRCode.HINFO, hinfo.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         HINFORR hinfo = new HINFORR("example.com", ttl, "Intel", "Linux");
-        Assert.assertEquals(ttl, hinfo.getTtl());
+        Assert.assertEquals(ttl, hinfo.ttl());
     }
 
     @Test

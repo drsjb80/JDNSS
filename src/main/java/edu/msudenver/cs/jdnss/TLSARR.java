@@ -7,7 +7,7 @@ import java.util.logging.Logger;
 // Equal when their data is too, so a zone keeps every record of a set
 // but never one twice (RFC 2181 section 5).
 @EqualsAndHashCode(callSuper = true)
-final class TLSARR extends RR {
+final class TLSARR extends BaseRR {
     private static final Logger logger = Logger.getLogger(TLSARR.class.getName());
 
     private final int usage;

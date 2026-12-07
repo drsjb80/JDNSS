@@ -28,7 +28,7 @@ class AAAARR extends ADDRRR {
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         return Utils.IPV6(address);
     }
 }

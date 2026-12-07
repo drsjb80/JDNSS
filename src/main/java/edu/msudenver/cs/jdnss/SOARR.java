@@ -6,7 +6,7 @@ import lombok.ToString;
 
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class SOARR extends RR {
+class SOARR extends BaseRR {
     private final String domain;
     private final String server;
     private final String contact;
@@ -47,11 +47,11 @@ class SOARR extends RR {
      * its signatures, go out with this TTL.
      */
     int getNegativeTtl() {
-        return Math.min(getTtl(), minimum);
+        return Math.min(ttl(), minimum);
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         byte[] a = DnsNameCodec.convertString(server);
         a = Utils.combine(a, DnsNameCodec.convertString(contact));
         a = Utils.combine(a, Utils.getBytes(serial));

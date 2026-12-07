@@ -15,7 +15,7 @@ import java.util.HexFormat;
 @Getter
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class NSEC3PARAMRR extends RR {
+class NSEC3PARAMRR extends BaseRR {
     private final int hashAlgorithm;
     private final int flags;
     private final int iterations;
@@ -36,7 +36,7 @@ class NSEC3PARAMRR extends RR {
 
     /** Algorithm, flags, iterations (2 bytes), then the salt's length and the salt. */
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         final byte[] saltBytes = getSaltBytes();
         final byte[] a = {(byte) hashAlgorithm, (byte) flags,
                 Utils.getByte(iterations, 2), Utils.getByte(iterations, 1),

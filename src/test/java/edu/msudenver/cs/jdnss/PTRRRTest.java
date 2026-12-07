@@ -21,14 +21,14 @@ public class PTRRRTest {
     @Test
     public void typeCodeIsPTR() {
         PTRRR ptr = new PTRRR("1.1.168.192.in-addr.arpa", 3600, "host.example.com");
-        Assert.assertEquals(RRCode.PTR, ptr.getType());
+        Assert.assertEquals(RRCode.PTR, ptr.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         PTRRR ptr = new PTRRR("1.1.168.192.in-addr.arpa", ttl, "host.example.com");
-        Assert.assertEquals(ttl, ptr.getTtl());
+        Assert.assertEquals(ttl, ptr.ttl());
     }
 
     @Test

@@ -25,7 +25,8 @@ public class RRsTest
 
         RRs rrs1 = new RRs(one, 1, 0, 0, 0);
 
-        String expectedRRs1 = "Questions:\nRR(name=www.test.com, type=A, rrclass=1, ttl=0)";
+        // Built from the question it should parse to, not from how one prints.
+        String expectedRRs1 = "Questions:\n" + new QRR("www.test.com", RRCode.A);
         Assert.assertEquals(rrs1.toString(), expectedRRs1);
     }
 
@@ -45,9 +46,9 @@ public class RRsTest
 
         RRs rrs2 = new RRs(two, 2, 0, 0, 0);
 
-        String expectedRRs2 = "Questions:\n" +
-                "RR(name=www.test.com, type=A, rrclass=1, ttl=0)\n" +
-                "RR(name=mail.test.com, type=A, rrclass=1, ttl=0)";
+        String expectedRRs2 = "Questions:\n"
+                + new QRR("www.test.com", RRCode.A) + "\n"
+                + new QRR("mail.test.com", RRCode.A);
 
         Assert.assertEquals(rrs2.toString(), expectedRRs2);
     }
@@ -353,13 +354,11 @@ public class RRsTest
     }
 
     @Test
-    public void hinfoAndEmptyRrBehaviorTest() {
+    public void hinfoBehaviorTest() {
         HINFORR hinfo = new HINFORR("test.com", 300, "x86_64", "linux");
-        EmptyRR empty = new EmptyRR();
 
         Assert.assertArrayEquals(Utils.combine(Utils.toCS("x86_64"), Utils.toCS("linux")),
                 hinfo.getBytes());
-        Assert.assertTrue(empty.isEmpty());
     }
 
     private static int ttlOnTheWire(final byte[] rrBytes, final String name) {

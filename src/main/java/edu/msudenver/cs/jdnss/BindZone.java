@@ -139,7 +139,7 @@ class BindZone extends Zone {
             dnskeys.add((DNSKEYRR) rr);
         }
 
-        Map<String, List<RR>> h = getTable(rr.getType());
+        Map<String, List<RR>> h = getTable(rr.type());
         final String key = keyFor(name);
 
         logger.trace(h.get(key));

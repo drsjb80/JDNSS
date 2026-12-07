@@ -63,8 +63,8 @@ public class RealSignaturesTest {
         Assert.assertEquals(ValidationResult.VALID, ZoneValidator.validate(RRCode.NSEC3PARAM,
                 "example.com", nsec3Zone.get(RRCode.NSEC3PARAM, "example.com"), nsec3Zone));
         for (RR rr : nsec3Zone.getAll(RRCode.NSEC3)) {
-            Assert.assertEquals(rr.getName(), ValidationResult.VALID, ZoneValidator.validate(
-                    RRCode.NSEC3, rr.getName(), List.of(rr), nsec3Zone));
+            Assert.assertEquals(rr.name(), ValidationResult.VALID, ZoneValidator.validate(
+                    RRCode.NSEC3, rr.name(), List.of(rr), nsec3Zone));
         }
     }
 

@@ -15,7 +15,7 @@ import java.util.Locale;
  */
 @ToString
 @EqualsAndHashCode(callSuper = true)
-final class DSRR extends RR {
+final class DSRR extends BaseRR {
     @Getter
     private final int keyTag;
     @Getter
@@ -37,7 +37,7 @@ final class DSRR extends RR {
 
     /** Key tag (2 bytes), algorithm, digest type, then the digest. */
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         byte[] a = Utils.getTwoBytes(keyTag, 2);
         a = Utils.combine(a, Utils.getByte(algorithm, 1));
         a = Utils.combine(a, Utils.getByte(digestType, 1));

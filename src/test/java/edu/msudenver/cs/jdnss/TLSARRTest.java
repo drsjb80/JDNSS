@@ -24,7 +24,7 @@ public class TLSARRTest {
     public void typeCodeIsTLSA() {
         TLSARR tlsa = new TLSARR("_443._tcp.example.com", 3600, 3, 1, 1,
                 "d2abde240d7cd3ee6b4b28c54df034b97983a1d16e8a410e4561cb106618e971");
-        Assert.assertEquals(RRCode.TLSA, tlsa.getType());
+        Assert.assertEquals(RRCode.TLSA, tlsa.type());
     }
 
     @Test
@@ -32,7 +32,7 @@ public class TLSARRTest {
         int ttl = 7200;
         TLSARR tlsa = new TLSARR("_443._tcp.example.com", ttl, 3, 1, 1,
                 "d2abde240d7cd3ee6b4b28c54df034b97983a1d16e8a410e4561cb106618e971");
-        Assert.assertEquals(ttl, tlsa.getTtl());
+        Assert.assertEquals(ttl, tlsa.ttl());
     }
 
     @Test

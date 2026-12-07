@@ -6,7 +6,7 @@ import lombok.ToString;
 
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class MXRR extends RR {
+class MXRR extends BaseRR {
     @Getter
     private final String host;
     @Getter
@@ -19,7 +19,7 @@ class MXRR extends RR {
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         byte[] c = new byte[2];
         c[0] = Utils.getByte(preference, 2);
         c[1] = Utils.getByte(preference, 1);

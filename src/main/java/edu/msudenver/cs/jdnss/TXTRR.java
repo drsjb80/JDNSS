@@ -14,7 +14,7 @@ import java.util.List;
  */
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class TXTRR extends RR {
+class TXTRR extends BaseRR {
     private final List<String> strings;
 
     /** Each string as it was written: TXT "first" "second". */
@@ -36,13 +36,12 @@ class TXTRR extends RR {
      * The strings joined with nothing between them, which is how SPF
      * (RFC 7208 section 3.3) and DKIM read a record split into pieces.
      */
-    @Override
     String getString() {
         return String.join("", strings);
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (String string : strings) {
             out.writeBytes(Utils.toCS(string));

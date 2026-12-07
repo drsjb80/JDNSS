@@ -24,7 +24,7 @@ public class SOARRTest {
     public void typeCodeIsSOA() {
         SOARR soa = new SOARR("example.com", "ns.example.com", "admin.example.com",
                 1, 7200, 3600, 1209600, 86400, 3600);
-        Assert.assertEquals(RRCode.SOA, soa.getType());
+        Assert.assertEquals(RRCode.SOA, soa.type());
     }
 
     @Test
@@ -41,7 +41,7 @@ public class SOARRTest {
         int ttl = 7200;
         SOARR soa = new SOARR("example.com", "ns.example.com", "admin.example.com",
                 1, 7200, 3600, 1209600, 86400, ttl);
-        Assert.assertEquals(ttl, soa.getTtl());
+        Assert.assertEquals(ttl, soa.ttl());
     }
 
     @Test

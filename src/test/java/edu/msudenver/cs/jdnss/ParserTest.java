@@ -35,8 +35,8 @@ public class ParserTest {
         Assert.assertEquals(1, mxRecords.size());
         Assert.assertEquals(1, txtRecords.size());
 
-        Assert.assertEquals(300, aRecords.get(0).getTtl());
-        Assert.assertEquals(300, mxRecords.get(0).getTtl());
+        Assert.assertEquals(300, aRecords.get(0).ttl());
+        Assert.assertEquals(300, mxRecords.get(0).ttl());
     }
 
     @Test
@@ -52,7 +52,7 @@ public class ParserTest {
         List<RR> aRecords = zone.get(RRCode.A, "www.test.com");
 
         Assert.assertEquals(1, aRecords.size());
-        Assert.assertEquals(100, aRecords.get(0).getTtl());
+        Assert.assertEquals(100, aRecords.get(0).ttl());
     }
 
     @Test
@@ -66,9 +66,9 @@ public class ParserTest {
 
         BindZone zone = parseZone(zoneText, "test.com");
 
-        Assert.assertEquals(60, zone.get(RRCode.A, "changing.test.com").get(0).getTtl());
+        Assert.assertEquals(60, zone.get(RRCode.A, "changing.test.com").get(0).ttl());
         Assert.assertEquals("the next line is back to $TTL",
-                3600, zone.get(RRCode.A, "after.test.com").get(0).getTtl());
+                3600, zone.get(RRCode.A, "after.test.com").get(0).ttl());
     }
 
     @Test
@@ -82,8 +82,8 @@ public class ParserTest {
 
         BindZone zone = parseZone(zoneText, "test.com");
 
-        Assert.assertEquals(86400, zone.get(RRCode.SOA, "test.com").get(0).getTtl());
-        Assert.assertEquals(86400, zone.get(RRCode.A, "www.test.com").get(0).getTtl());
+        Assert.assertEquals(86400, zone.get(RRCode.SOA, "test.com").get(0).ttl());
+        Assert.assertEquals(86400, zone.get(RRCode.A, "www.test.com").get(0).ttl());
     }
 
     @Test
@@ -95,7 +95,7 @@ public class ParserTest {
 
         BindZone zone = parseZone(zoneText, "test.com");
 
-        Assert.assertEquals(300, zone.get(RRCode.SOA, "test.com").get(0).getTtl());
+        Assert.assertEquals(300, zone.get(RRCode.SOA, "test.com").get(0).ttl());
     }
 
     @Test
@@ -113,7 +113,7 @@ public class ParserTest {
             List<RR> aRecords = zone.get(RRCode.A, "api.test.com");
 
             Assert.assertEquals(1, aRecords.size());
-            Assert.assertEquals(3600, aRecords.get(0).getTtl());
+            Assert.assertEquals(3600, aRecords.get(0).ttl());
         } finally {
             Files.deleteIfExists(includeFile);
         }
@@ -135,7 +135,7 @@ public class ParserTest {
             List<RR> aRecords = zone.get(RRCode.A, "api.test.com");
 
             Assert.assertEquals(1, aRecords.size());
-            Assert.assertEquals(3600, aRecords.get(0).getTtl());
+            Assert.assertEquals(3600, aRecords.get(0).ttl());
         } finally {
             Files.deleteIfExists(includeFile);
             Files.deleteIfExists(zoneDirectory);
@@ -167,7 +167,7 @@ public class ParserTest {
         List<RR> ptrRecords = zone.get(RRCode.PTR, "2.1.168.192.in-addr.arpa");
 
         Assert.assertEquals(1, ptrRecords.size());
-        Assert.assertEquals("host.test.com", ptrRecords.get(0).getString());
+        Assert.assertEquals("host.test.com", ptrRecords.get(0).pointsTo());
     }
 
     @Test
@@ -304,7 +304,7 @@ public class ParserTest {
         Assert.assertEquals(1, zone.get(RRCode.A, "a.example.com").size());
         Assert.assertEquals(1, zone.get(RRCode.A, "cafe.example.com").size());
         Assert.assertEquals("beef.example.com",
-                zone.get(RRCode.CNAME, "www.example.com").get(0).getString());
+                zone.get(RRCode.CNAME, "www.example.com").get(0).pointsTo());
     }
 
     @Test
@@ -366,7 +366,7 @@ public class ParserTest {
         List<RR> aRecords = zone.get(RRCode.A, "www.test.com");
 
         Assert.assertEquals(1, aRecords.size());
-        Assert.assertEquals(7200, aRecords.get(0).getTtl());
+        Assert.assertEquals(7200, aRecords.get(0).ttl());
     }
 
     @Test
@@ -380,7 +380,7 @@ public class ParserTest {
         List<RR> aRecords = zone.get(RRCode.A, "www.test.com");
 
         Assert.assertEquals(1, aRecords.size());
-        Assert.assertEquals(604800, aRecords.get(0).getTtl());
+        Assert.assertEquals(604800, aRecords.get(0).ttl());
     }
 
     @Test

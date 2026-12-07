@@ -5,7 +5,7 @@ import lombok.ToString;
 
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class HINFORR extends RR {
+class HINFORR extends BaseRR {
     private final String CPU;
     private final String OS;
 
@@ -16,7 +16,7 @@ class HINFORR extends RR {
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         return Utils.combine(Utils.toCS(CPU), Utils.toCS(OS));
     }
 }

@@ -9,7 +9,7 @@ import java.util.Base64;
 
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class RRSIG extends RR {
+class RRSIG extends BaseRR {
     @Getter
     private final RRCode typeCovered;
     @Getter
@@ -47,7 +47,7 @@ class RRSIG extends RR {
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         byte[] a = new byte[0];
         a = Utils.combine(a, Utils.getTwoBytes(typeCovered.getCode(), 2));
         a = Utils.combine(a, Utils.getByte(algorithm, 1));

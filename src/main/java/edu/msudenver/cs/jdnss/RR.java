@@ -1,10 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.ToString;
-import org.apache.logging.log4j.Logger;
-
 /*
 **                                        1  1  1  1  1  1
 **          0  1  2  3  4  5  6  7  8  9  0  1  2  3  4  5
@@ -28,50 +23,56 @@ import org.apache.logging.log4j.Logger;
 **        +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
 */
 
-@ToString
-@EqualsAndHashCode
-abstract class RR {
-    final static Logger logger = JDNSS.logger;
-
-    @Getter private final String name;
-    @Getter private final RRCode type;
-    @Getter final int rrclass = 1;
-    @Getter final int ttl;
-
+/**
+ * A resource record: a name, its type, how long it may be cached, and
+ * the type's own data (RFC 1035 section 4.1.3).  Every record is IN class.
+ */
+interface RR {
     /**
      * A record whose TTL wasn't given, as a database row may leave it out:
      * it goes out with the zone's minimum.  Zero is a TTL like any other,
      * meaning "don't cache" (RFC 2181 section 8).
      */
-    static final int NO_TTL = -1;
+    int NO_TTL = -1;
 
-    boolean isEmpty() { return false; }
+    /** The Internet class, the only one served. */
+    int CLASS_IN = 1;
 
-    RR(final String name, final RRCode type, final int ttl) {
-        this.name = name;
-        this.type = type;
-        this.ttl = ttl;
-    }
+    String name();
 
-    // to enhance polymorphism and decrease casting for derived classes
-    String getString() {
-        throw new UnsupportedOperationException("getString() not supported for " + getClass().getSimpleName());
-    }
+    RRCode type();
 
-    String getHost() {
-        throw new UnsupportedOperationException("getHost() not supported for " + getClass().getSimpleName());
+    int ttl();
+
+    /** The record's own data, RDATA, as it goes on the wire. */
+    byte[] getBytes();
+
+    /**
+     * The name this record points to: an NS record's server, a CNAME's
+     * canonical name, a PTR's host, a mail server or a service's host.
+     * Their addresses may go in a reply's additional section.
+     */
+    default String pointsTo() {
+        if (this instanceof STRINGRR stringRecord) {
+            return stringRecord.getString();
+        } else if (this instanceof MXRR mx) {
+            return mx.getHost();
+        } else if (this instanceof SRVRR srv) {
+            return srv.getTarget();
+        }
+        throw new UnsupportedOperationException(type() + " records don't point to a name");
     }
 
     /**
-     * converts all the internal data to a byte array
-     * @return the resource record to put in the response
+     * The whole record as it goes on the wire, owned by the name asked
+     * about, with the zone's minimum TTL if the record has none of its own.
      */
-    public byte[] getBytes(final String question, final int TTLminimum) {
-        return getBytesWithTtl(question, ttl == NO_TTL ? TTLminimum : ttl);
+    default byte[] getBytes(final String question, final int TTLminimum) {
+        return getBytesWithTtl(question, ttl() == NO_TTL ? TTLminimum : ttl());
     }
 
     /** The record as it goes on the wire, with the given TTL. */
-    byte[] getBytesWithTtl(final String question, final int minttl) {
+    default byte[] getBytesWithTtl(final String question, final int minttl) {
         final byte[] name = DnsNameCodec.convertString(question);
         final byte[] rdata = getBytes();
         final int rdatalen = rdata.length;
@@ -81,10 +82,10 @@ abstract class RR {
 
         int where = name.length;
 
-        a[where++] = Utils.getByte(type.getCode(), 2);
-        a[where++] = Utils.getByte(type.getCode(), 1);
-        a[where++] = Utils.getByte(rrclass, 2);
-        a[where++] = Utils.getByte(rrclass, 1);
+        a[where++] = Utils.getByte(type().getCode(), 2);
+        a[where++] = Utils.getByte(type().getCode(), 1);
+        a[where++] = Utils.getByte(CLASS_IN, 2);
+        a[where++] = Utils.getByte(CLASS_IN, 1);
         a[where++] = Utils.getByte(minttl, 4);
         a[where++] = Utils.getByte(minttl, 3);
         a[where++] = Utils.getByte(minttl, 2);
@@ -95,62 +96,4 @@ abstract class RR {
 
         return a;
     }
-
-    protected abstract byte[] getBytes();
 }
-
-class EmptyRR extends RR {
-    EmptyRR() {
-        super(null, null, -1);
-    }
-
-    @Override
-    boolean isEmpty() {
-        return true;
-    }
-
-    @Override
-    protected byte[] getBytes() {
-        throw new UnsupportedOperationException("EmptyRR should not be serialized");
-    }
-}
-/**
- * Just a simple class for queries.
- */
-class QRR extends RR {
-    QRR(final String name, final RRCode type) {
-        super(name, type, 0);
-    }
-
-    @Override
-    protected byte[] getBytes() {
-        return new byte[0];
-    }
-}
-
-@ToString
-@EqualsAndHashCode(callSuper = true)
-abstract class STRINGRR extends RR {
-    @Getter
-    String string;
-
-    STRINGRR(final String name, final RRCode type, int ttl) {
-        super(name, type, ttl);
-    }
-
-    @Override
-    protected byte[] getBytes() {
-        return DnsNameCodec.convertString(string);
-    }
-}
-
-@ToString(callSuper = true)
-@EqualsAndHashCode(callSuper = true)
-abstract class ADDRRR extends RR {
-    protected String address;
-
-    ADDRRR(final String name, final RRCode type, final int ttl) {
-        super(name, type, ttl);
-    }
-}
-

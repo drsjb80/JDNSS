@@ -25,14 +25,14 @@ public class TXTRRTest {
     @Test
     public void typeCodeIsTXT() {
         TXTRR txt = new TXTRR("example.com", 3600, "test");
-        Assert.assertEquals(RRCode.TXT, txt.getType());
+        Assert.assertEquals(RRCode.TXT, txt.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         TXTRR txt = new TXTRR("example.com", ttl, "test");
-        Assert.assertEquals(ttl, txt.getTtl());
+        Assert.assertEquals(ttl, txt.ttl());
     }
 
     @Test

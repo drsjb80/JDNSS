@@ -154,7 +154,7 @@ class Response {
             header.markNameError();
             return;
         }
-        final HINFORR hinfo = new HINFORR(name, SOA.getTtl(), "RFC8482", "");
+        final HINFORR hinfo = new HINFORR(name, SOA.ttl(), "RFC8482", "");
         appendAnswerRecord(hinfo.getBytes(name, minimum));
     }
 
@@ -188,7 +188,7 @@ class Response {
         for (RR nameServer : zone.get(RRCode.NS, cut)) {
             authority = Utils.combine(authority, nameServer.getBytes(cut, minimum));
             numAuthorities++;
-            createAorAAAA(nameServer.getString(), cut);
+            createAorAAAA(nameServer.pointsTo(), cut);
         }
         if (isDnssecEnabled()) {
             addDelegationSigner(cut);
@@ -331,8 +331,8 @@ class Response {
     /** Each NSEC or NSEC3 record, with its signatures. */
     private void addProof(final List<? extends RR> proof) {
         for (RR record : proof) {
-            appendToSection(ResponseSection.AUTHORITY, record.getBytes(record.getName(), minimum));
-            addRRSignature(record.getType(), record.getName(), ResponseSection.AUTHORITY);
+            appendToSection(ResponseSection.AUTHORITY, record.getBytes(record.name(), minimum));
+            addRRSignature(record.type(), record.name(), ResponseSection.AUTHORITY);
         }
     }
 
@@ -390,7 +390,7 @@ class Response {
         final byte[] add = rr.getBytes(name, minimum);
         appendAnswerRecord(add);
 
-        maybeAddAnswerSignature(lastRecord, rr.getType(), name);
+        maybeAddAnswerSignature(lastRecord, rr.type(), name);
 
         maybeCreateAuthorities(firstRecord, type, name);
         maybeCreateTypeAdditionals(type, rr, name);
@@ -440,9 +440,8 @@ class Response {
         switch (type) {
             case MX:
             case SRV:
-                return rr.getHost();
             case NS:
-                return rr.getString();
+                return rr.pointsTo();
             default:
                 return null;
         }
@@ -511,7 +510,7 @@ class Response {
     // put the possible additionals in, but don't add to response until we know there is room for them.
     private void createAdditionals(final List<RR> v, final String host) {
         logger.traceEntry();
-        final RRCode type = v.get(0).getType();
+        final RRCode type = v.get(0).type();
 
         appendAdditionalRecords(v, host);
         maybeAddDnssecAdditionalSignature(type, host);
@@ -543,9 +542,9 @@ class Response {
     private void appendAuthorityRecordsAndAddressAdditionals(final List<RR> nsRecords,
                                                              final String queryName) {
         for (RR nsrr : nsRecords) {
-            authority = Utils.combine(authority, nsrr.getBytes(nsrr.getName(), minimum));
+            authority = Utils.combine(authority, nsrr.getBytes(nsrr.name(), minimum));
             numAuthorities++;
-            createAorAAAA(nsrr.getString(), queryName);
+            createAorAAAA(nsrr.pointsTo(), queryName);
         }
     }
 
@@ -640,7 +639,7 @@ class Response {
             }
 
             appendCnameRecord(current, cnames);
-            current = cnames.get(0).getString();
+            current = cnames.get(0).pointsTo();
 
             if (!isInZone(current)) {
                 answerIsComplete = true;

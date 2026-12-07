@@ -37,7 +37,7 @@ final class RRsetCanonicalizer {
 
     /** Owner, type, class, original TTL, data length, data. */
     private static byte[] canonicalRecord(final RRSIG rrsig, final byte[] rdata) {
-        byte[] record = canonicalName(rrsig.getName());
+        byte[] record = canonicalName(rrsig.name());
         record = Utils.combine(record, Utils.getTwoBytes(rrsig.getTypeCovered().getCode(), 2));
         record = Utils.combine(record, Utils.getTwoBytes(CLASS_IN, 2));
         record = Utils.combine(record, Utils.getBytes(rrsig.getOriginalttl()));

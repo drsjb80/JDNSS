@@ -21,7 +21,7 @@ public class MXRRTest {
     @Test
     public void typeCodeIsMX() {
         MXRR mx = new MXRR("example.com", 3600, "mail.example.com", 10);
-        Assert.assertEquals(RRCode.MX, mx.getType());
+        Assert.assertEquals(RRCode.MX, mx.type());
     }
 
     @Test
@@ -42,7 +42,7 @@ public class MXRRTest {
     public void ttlIsStored() {
         int ttl = 7200;
         MXRR mx = new MXRR("example.com", ttl, "mail.example.com", 10);
-        Assert.assertEquals(ttl, mx.getTtl());
+        Assert.assertEquals(ttl, mx.ttl());
     }
 
     @Test

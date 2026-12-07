@@ -16,7 +16,7 @@ import java.util.Set;
 @Getter
 @ToString
 @EqualsAndHashCode(callSuper = true)
-class NSEC3RR extends RR {
+class NSEC3RR extends BaseRR {
     // Section 3.1.2.1: names between this hash and the next may be unsigned
     // delegations, which have no NSEC3 of their own.
     private static final int OPT_OUT = 0x01;
@@ -46,11 +46,11 @@ class NSEC3RR extends RR {
 
     /** The hash this record is for: the first label of its owner name. */
     String getHashedOwnerName() {
-        return getName().substring(0, getName().indexOf('.'));
+        return name().substring(0, name().indexOf('.'));
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         final byte[] saltBytes = HexFormat.of().parseHex(salt);
         final byte[] next = Base32Hex.decode(nextHashedOwnerName);
 

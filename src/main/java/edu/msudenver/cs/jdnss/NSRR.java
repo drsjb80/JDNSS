@@ -6,7 +6,6 @@ class NSRR extends STRINGRR {
         this.string = nameserver;
     }
 
-    @Override
     public String getString() {
         return string;
     }

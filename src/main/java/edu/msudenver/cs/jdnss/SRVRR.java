@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 // Equal when their data is too, so a zone keeps every record of a set
 // but never one twice (RFC 2181 section 5).
 @EqualsAndHashCode(callSuper = true)
-final class SRVRR extends RR {
+final class SRVRR extends BaseRR {
     private final int priority;
     private final int weight;
     private final int port;
@@ -52,7 +52,6 @@ final class SRVRR extends RR {
     }
 
     /** The host whose addresses go in the additional section (RFC 2782). */
-    @Override
     String getHost() {
         return target;
     }

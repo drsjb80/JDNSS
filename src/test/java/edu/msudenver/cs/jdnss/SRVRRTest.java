@@ -21,14 +21,14 @@ public class SRVRRTest {
     @Test
     public void typeCodeIsSRV() {
         SRVRR srv = new SRVRR("_http._tcp.example.com", 3600, 10, 60, 80, "www.example.com");
-        Assert.assertEquals(RRCode.SRV, srv.getType());
+        Assert.assertEquals(RRCode.SRV, srv.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         SRVRR srv = new SRVRR("_http._tcp.example.com", ttl, 10, 60, 80, "www.example.com");
-        Assert.assertEquals(ttl, srv.getTtl());
+        Assert.assertEquals(ttl, srv.ttl());
     }
 
     @Test

@@ -41,14 +41,14 @@ public class AAAARRTest {
     @Test
     public void typeCodeIsAAAA() {
         AAAARR aaaa = new AAAARR("example.com", 3600, "2001:db8::1");
-        Assert.assertEquals(RRCode.AAAA, aaaa.getType());
+        Assert.assertEquals(RRCode.AAAA, aaaa.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         AAAARR aaaa = new AAAARR("example.com", ttl, "2001:db8::1");
-        Assert.assertEquals(ttl, aaaa.getTtl());
+        Assert.assertEquals(ttl, aaaa.ttl());
     }
 
     @Test

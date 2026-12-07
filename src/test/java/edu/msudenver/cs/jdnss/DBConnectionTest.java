@@ -74,9 +74,9 @@ public class DBConnectionTest {
         List<RR> records = connection.get(RRCode.A, "www.test.com", 7);
 
         Assert.assertEquals(1, records.size());
-        Assert.assertEquals(RRCode.A, records.get(0).getType());
-        Assert.assertEquals("www.test.com", records.get(0).getName());
-        Assert.assertEquals(300, records.get(0).getTtl());
+        Assert.assertEquals(RRCode.A, records.get(0).type());
+        Assert.assertEquals("www.test.com", records.get(0).name());
+        Assert.assertEquals(300, records.get(0).ttl());
 
         verify(stmt).setInt(1, 7);
         verify(stmt).setString(2, "www.test.com");

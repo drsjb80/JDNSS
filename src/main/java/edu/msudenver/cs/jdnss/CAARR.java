@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 // Equal when their data is too, so a zone keeps every record of a set
 // but never one twice (RFC 2181 section 5).
 @EqualsAndHashCode(callSuper = true)
-final class CAARR extends RR {
+final class CAARR extends BaseRR {
     // RFC 8659 section 4.1.1.
     private static final Pattern TAG = Pattern.compile("[A-Za-z0-9]{1,15}");
 

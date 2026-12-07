@@ -7,7 +7,7 @@ class ARR extends ADDRRR {
     }
 
     @Override
-    protected byte[] getBytes() {
+    public byte[] getBytes() {
         return Utils.IPV4(address);
     }
 }

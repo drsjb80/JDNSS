@@ -94,7 +94,7 @@ public class DnssecZoneParsingTest {
                 "example.com. 300 IN NSEC mail.example.com. NS SOA NSEC",
                 "                  1234 IN NS ns1.example.com."));
 
-        Assert.assertEquals(1234, zone.get(RRCode.NS, "example.com").get(0).getTtl());
+        Assert.assertEquals(1234, zone.get(RRCode.NS, "example.com").get(0).ttl());
     }
 
     @Test

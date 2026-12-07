@@ -21,7 +21,7 @@ public class CNAMERRTest {
     @Test
     public void typeCodeIsCNAME() {
         CNAMERR cname = new CNAMERR("www.example.com", 3600, "example.com");
-        Assert.assertEquals(RRCode.CNAME, cname.getType());
+        Assert.assertEquals(RRCode.CNAME, cname.type());
     }
 
     @Test
@@ -35,7 +35,7 @@ public class CNAMERRTest {
     public void ttlIsStored() {
         int ttl = 7200;
         CNAMERR cname = new CNAMERR("www.example.com", ttl, "example.com");
-        Assert.assertEquals(ttl, cname.getTtl());
+        Assert.assertEquals(ttl, cname.ttl());
     }
 
     @Test

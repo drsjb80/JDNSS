@@ -21,14 +21,14 @@ public class CAARRTest {
     @Test
     public void typeCodeIsCAA() {
         CAARR caa = new CAARR("example.com", 3600, 0, "issue", "letsencrypt.org");
-        Assert.assertEquals(RRCode.CAA, caa.getType());
+        Assert.assertEquals(RRCode.CAA, caa.type());
     }
 
     @Test
     public void ttlIsStored() {
         int ttl = 7200;
         CAARR caa = new CAARR("example.com", ttl, 0, "issue", "letsencrypt.org");
-        Assert.assertEquals(ttl, caa.getTtl());
+        Assert.assertEquals(ttl, caa.ttl());
     }
 
     @Test

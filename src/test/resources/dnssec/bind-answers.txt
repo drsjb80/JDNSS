@@ -1,6 +1,8 @@
 # BIND 9.20's replies, with the DO bit set, for the zone in example.com
 # (served with minimal-responses).  DnssecAnswersTest asks JDNSS the same
-# questions and compares the sections listed under each.
+# questions and compares the sections listed under each.  (In a referral to
+# lab, JDNSS also sends ns1's address, which BIND leaves out, so that
+# section isn't compared.)
 # '== NAME TYPE' starts a question; '-- SECTION' starts a section.
 
 == example.com DNSKEY
@@ -59,7 +61,6 @@ ns1.shop.example.com. 3600 IN A 192.0.2.80
 lab.example.com. 3600 IN NS ns1.example.com.
 lab.example.com. 300 IN NSEC mail.example.com. NS RRSIG NSEC
 lab.example.com. 300 IN RRSIG NSEC 13 3 300 20360101000000 20260101000000 49592 example.com. xqbMUxdHf58dQhcwIRlnDr7gDXdJwBf7gJFDC6Xlyqsa0N0vj2IIAofx VJOZMnZ2JlC90uvERoibK28XD1FD1A==
--- additional
 
 == shop.example.com DS
 -- answer

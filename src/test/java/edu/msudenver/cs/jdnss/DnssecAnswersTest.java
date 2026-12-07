@@ -106,6 +106,16 @@ public class DnssecAnswersTest {
     }
 
     @Test
+    public void aReferralToASignedZoneCarriesItsDs() throws Exception {
+        check("shop.example.com A", NOERROR);
+    }
+
+    @Test
+    public void aReferralToAnUnsignedZoneProvesItHasNoDs() throws Exception {
+        check("x.lab.example.com A", NOERROR);
+    }
+
+    @Test
     public void theParentZoneAnswersForADs() throws Exception {
         check("shop.example.com DS", NOERROR);
     }

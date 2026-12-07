@@ -187,6 +187,31 @@ class Response {
             numAuthorities++;
             createAorAAAA(nameServer.getString(), cut);
         }
+        if (isDnssecEnabled()) {
+            addDelegationSigner(cut);
+        }
+    }
+
+    /*
+    RFC 4035 section 3.1.4: a referral says whether the child zone is
+    signed.  If it is, the parent has its DS records, which go along with
+    their signatures; a resolver trusts the child's keys through them.  If
+    not, the NSEC at the cut, which has no DS among its types, proves it.
+    (The NS records aren't signed: they belong to the child.)
+    */
+    private void addDelegationSigner(final String cut) {
+        final List<RR> signers = zone.get(RRCode.DS, cut);
+        if (!signers.isEmpty()) {
+            for (RR ds : signers) {
+                appendToSection(ResponseSection.AUTHORITY, ds.getBytes(cut, minimum));
+            }
+            addRRSignature(RRCode.DS, cut, ResponseSection.AUTHORITY);
+            return;
+        }
+        for (NSECRR nsec : NsecProof.forNoData(zone, cut)) {
+            appendToSection(ResponseSection.AUTHORITY, nsec.getBytes(nsec.getName(), minimum));
+            addRRSignature(RRCode.NSEC, nsec.getName(), ResponseSection.AUTHORITY);
+        }
     }
 
     private boolean prepareQueryContext(final String name) {

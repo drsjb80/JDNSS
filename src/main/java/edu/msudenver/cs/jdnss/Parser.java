@@ -783,11 +783,27 @@ class Parser {
     }
 
     /**
-     * One or more quoted strings, as in TXT "first" "second".  Reads one
-     * token past the last string, then pushes it back for the next record.
+     * One or more quoted strings, as in TXT "first" "second", or in
+     * parentheses over several lines (RFC 1035 section 5.1).  Without
+     * parentheses it reads one token past the last string, then pushes it
+     * back for the next record.
      */
     List<String> getStrings() {
         final List<String> strings = new ArrayList<>();
+        if (RRCode.LPAREN == getNextToken()) {
+            RRCode token = getNextToken();
+            while (RRCode.STRING == token) {
+                strings.add(stringValue);
+                token = getNextToken();
+            }
+            ensureToken(token, RRCode.RPAREN, "string or )");
+            if (strings.isEmpty()) {
+                throw parseFailure("Expecting at least one string at line " + st.lineno());
+            }
+            return strings;
+        }
+        st.pushBack();
+
         strings.add(getString());
         while (RRCode.STRING == getNextToken()) {
             strings.add(stringValue);

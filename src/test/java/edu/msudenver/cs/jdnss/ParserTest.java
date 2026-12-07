@@ -256,6 +256,34 @@ public class ParserTest {
     }
 
     @Test
+    public void txtStringsCanGoOverSeveralLinesInParentheses() throws Exception {
+        String zoneText = String.join("\n",
+                "$ORIGIN example.com.",
+                "@ IN SOA ns1.example.com. hostmaster.example.com. ( 1 7200 3600 1209600 3600 )",
+                "key TXT ( \"ab\"   ; the first piece",
+                "          \"c\" )",
+                "next A 192.0.2.1");
+
+        BindZone zone = parseZone(zoneText, "example.com");
+
+        Assert.assertArrayEquals(new byte[] {2, 'a', 'b', 1, 'c'},
+                zone.get(RRCode.TXT, "key.example.com").get(0).getBytes());
+        Assert.assertEquals(1, zone.get(RRCode.A, "next.example.com").size());
+    }
+
+    @Test
+    public void aTxtRecordWithNoStringsIsLeftOut() throws Exception {
+        String zoneText = String.join("\n",
+                "$ORIGIN example.com.",
+                "@ IN SOA ns1.example.com. hostmaster.example.com. ( 1 7200 3600 1209600 3600 )",
+                "empty TXT ( )");
+
+        BindZone zone = parseZone(zoneText, "example.com");
+
+        Assert.assertTrue(zone.get(RRCode.TXT, "empty.example.com").isEmpty());
+    }
+
+    @Test
     public void originDirectiveChangesSubsequentRelativeNames() throws Exception {
         String zoneText = String.join("\n",
                 "$ORIGIN test.com.",

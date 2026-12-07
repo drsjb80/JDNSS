@@ -1,11 +1,13 @@
 package edu.msudenver.cs.jdnss;
 
+import org.apache.logging.log4j.Logger;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Logger;
 
 final class ZoneValidator {
-    private static final Logger logger = Logger.getLogger(ZoneValidator.class.getName());
+    // The server's own logger, so --logLevel governs these too.
+    private static final Logger logger = JDNSS.logger;
 
     private ZoneValidator() {
     }
@@ -23,29 +25,29 @@ final class ZoneValidator {
         candidates.addAll(zone.get(RRCode.RRSIG, rrsetName));
         final List<RRSIG> rrsigs = findRRSIGsForRRset(rrsetType, rrsetName, candidates);
         if (rrsigs.isEmpty()) {
-            logger.fine("No RRSIG found for " + rrsetType + " " + rrsetName);
+            logger.debug("No RRSIG found for {} {}", rrsetType, rrsetName);
             return ValidationResult.UNSIGNED;
         }
 
         final List<DNSKEYRR> dnskeys = zone.getDNSKEYs();
         if (dnskeys == null || dnskeys.isEmpty()) {
-            logger.fine("No DNSKEY records in zone " + zone.getName() + " for " + rrsetName);
+            logger.debug("No DNSKEY records in zone {} for {}", zone.getName(), rrsetName);
             return ValidationResult.UNVERIFIED;
         }
 
         for (final RRSIG rrsig : rrsigs) {
             try {
                 if (ZoneValidator.verifyRRSIG(rrsig, rrset, dnskeys)) {
-                    logger.fine("DNSSEC validation PASSED for " + rrsetType + " " + rrsetName);
+                    logger.debug("DNSSEC validation PASSED for {} {}", rrsetType, rrsetName);
                     return ValidationResult.VALID;
                 }
             } catch (DnssecValidationException e) {
-                logger.warning("DNSSEC validation FAILED for " + rrsetType + " " + rrsetName + ": " + e.getMessage());
+                logger.warn("DNSSEC validation FAILED for {} {}: {}", rrsetType, rrsetName, e.getMessage());
                 return ValidationResult.INVALID;
             }
         }
 
-        logger.warning("No valid RRSIG signatures found for " + rrsetType + " " + rrsetName);
+        logger.warn("No valid RRSIG signatures found for {} {}", rrsetType, rrsetName);
         return ValidationResult.INVALID;
     }
 

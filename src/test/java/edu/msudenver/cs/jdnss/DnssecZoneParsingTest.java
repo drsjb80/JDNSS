@@ -69,11 +69,11 @@ public class DnssecZoneParsingTest {
 
         // P-256 keys and signatures are each 64 bytes: all of the base64 was read.
         for (RR key : zone.get(RRCode.DNSKEY, "example.com")) {
-            Assert.assertEquals(64, Base64.getDecoder().decode(((DNSKEYRR) key).getPublicKey()).length);
+            Assert.assertEquals(64, Base64.getDecoder().decode(((DNSKEYRR) key).publicKey()).length);
         }
         List<RR> signatures = zone.get(RRCode.RRSIG, "example.com");
         Assert.assertEquals(1, signatures.size());
-        Assert.assertEquals(64, Base64.getDecoder().decode(((RRSIG) signatures.get(0)).getSignature()).length);
+        Assert.assertEquals(64, Base64.getDecoder().decode(((RRSIG) signatures.get(0)).signature()).length);
     }
 
     @Test
@@ -105,7 +105,7 @@ public class DnssecZoneParsingTest {
                 "example.com. 3600 IN SOA ns1.example.com. hostmaster.example.com. 1 7200 3600 1209600 300",
                 "example.com. 3600 IN DNSKEY 256 3 13 " + key));
 
-        Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).getPublicKey());
+        Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).publicKey());
     }
 
     @Test
@@ -117,7 +117,7 @@ public class DnssecZoneParsingTest {
                 "example.com. 3600 IN DNSKEY 256 3 13 ( " + key.substring(0, 10) + " " + key.substring(10)
                         + " )"));
 
-        Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).getPublicKey());
+        Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).publicKey());
     }
 
     private static final String DIGEST =
@@ -138,7 +138,7 @@ public class DnssecZoneParsingTest {
                         + DIGEST.substring(56),
                 "www.example.com. 3600 IN A 192.0.2.1"));
 
-        Assert.assertEquals(DIGEST, theDs(zone).getDigest());
+        Assert.assertEquals(DIGEST, theDs(zone).digest());
         Assert.assertEquals("the record after it", 1, zone.get(RRCode.A, "www.example.com").size());
     }
 
@@ -150,7 +150,7 @@ public class DnssecZoneParsingTest {
                 "        " + DIGEST.substring(0, 32),
                 "        " + DIGEST.substring(32) + " )"));
 
-        Assert.assertEquals(DIGEST, theDs(zone).getDigest());
+        Assert.assertEquals(DIGEST, theDs(zone).digest());
     }
 
     @Test
@@ -184,7 +184,7 @@ public class DnssecZoneParsingTest {
                 "example.com. 3600 IN DNSKEY 256 3 13 ( " + String.join(" ", pieces) + " )"));
 
         Assert.assertEquals(withPieces,
-                ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).getPublicKey());
+                ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).publicKey());
     }
 
     @Test
@@ -197,7 +197,7 @@ public class DnssecZoneParsingTest {
                 "@ 3600 IN DNSKEY 256 3 13 " + key + " ; the zone-signing key",
                 "www A 192.0.2.1"));
 
-        Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).getPublicKey());
+        Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).publicKey());
         Assert.assertEquals(1, zone.get(RRCode.A, "www.example.com").size());
     }
 }

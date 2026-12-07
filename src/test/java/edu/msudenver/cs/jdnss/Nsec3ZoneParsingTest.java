@@ -51,21 +51,21 @@ public class Nsec3ZoneParsingTest {
         List<RR> params = zone.get(RRCode.NSEC3PARAM, "example.com");
         Assert.assertEquals(1, params.size());
         NSEC3PARAMRR param = (NSEC3PARAMRR) params.get(0);
-        Assert.assertEquals(1, param.getHashAlgorithm());
-        Assert.assertEquals(0, param.getFlags());
-        Assert.assertEquals(5, param.getIterations());
-        Assert.assertEquals("AABBCCDD", param.getSalt());
+        Assert.assertEquals(1, param.hashAlgorithm());
+        Assert.assertEquals(0, param.flags());
+        Assert.assertEquals(5, param.iterations());
+        Assert.assertEquals("AABBCCDD", param.salt());
 
         NSEC3RR first = nsec3(zone, "2FPRMI18J0U08A3TSBCLSU31OOG3B2GQ.example.com");
-        Assert.assertEquals(1, first.getHashAlgorithm());
+        Assert.assertEquals(1, first.hashAlgorithm());
         Assert.assertTrue("opt-out", first.isOptOut());
-        Assert.assertEquals(5, first.getIterations());
-        Assert.assertEquals("AABBCCDD", first.getSalt());
-        Assert.assertEquals("CQJODU156G60OGPAA0IP9BQD8CPHKSJ2", first.getNextHashedOwnerName());
-        Assert.assertTrue("an empty non-terminal has no types", first.getTypes().isEmpty());
+        Assert.assertEquals(5, first.iterations());
+        Assert.assertEquals("AABBCCDD", first.salt());
+        Assert.assertEquals("CQJODU156G60OGPAA0IP9BQD8CPHKSJ2", first.nextHashedOwnerName());
+        Assert.assertTrue("an empty non-terminal has no types", first.types().isEmpty());
 
         NSEC3RR second = nsec3(zone, "CQJODU156G60OGPAA0IP9BQD8CPHKSJ2.example.com");
-        Assert.assertEquals(EnumSet.of(RRCode.A, RRCode.RRSIG), second.getTypes());
+        Assert.assertEquals(EnumSet.of(RRCode.A, RRCode.RRSIG), second.types());
 
         Assert.assertEquals("the record after them", 1, zone.get(RRCode.A, "www.example.com").size());
     }
@@ -87,12 +87,12 @@ public class Nsec3ZoneParsingTest {
                 "ONIB9MGUB9H0RML3CDF5BGRJ59DKJHVK.example.com. 300 IN NSEC3 1 0 0 - "
                         + "23UKUDRC0IU3C2EIN88E1GK7Q3SSSS3R NS SOA MX RRSIG DNSKEY NSEC3PARAM"));
 
-        Assert.assertEquals("", ((NSEC3PARAMRR) zone.get(RRCode.NSEC3PARAM, "example.com").get(0)).getSalt());
+        Assert.assertEquals("", ((NSEC3PARAMRR) zone.get(RRCode.NSEC3PARAM, "example.com").get(0)).salt());
         NSEC3RR nsec3 = nsec3(zone, "ONIB9MGUB9H0RML3CDF5BGRJ59DKJHVK.example.com");
-        Assert.assertEquals("", nsec3.getSalt());
+        Assert.assertEquals("", nsec3.salt());
         Assert.assertFalse(nsec3.isOptOut());
         Assert.assertEquals(EnumSet.of(RRCode.NS, RRCode.SOA, RRCode.MX, RRCode.RRSIG,
-                RRCode.DNSKEY, RRCode.NSEC3PARAM), nsec3.getTypes());
+                RRCode.DNSKEY, RRCode.NSEC3PARAM), nsec3.types());
     }
 
     @Test

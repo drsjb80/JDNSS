@@ -1,9 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.ToString;
-
 import java.util.HexFormat;
 
 /**
@@ -11,23 +7,14 @@ import java.util.HexFormat;
  * 4): the algorithm, the extra iterations and the salt.  A server needs
  * them to hash a name it is asked about and find the NSEC3 records that
  * prove it isn't there.
+ *
+ * @param salt in hex; empty for none
  */
-@Getter
-@ToString
-@EqualsAndHashCode(callSuper = true)
-class NSEC3PARAMRR extends BaseRR {
-    private final int hashAlgorithm;
-    private final int flags;
-    private final int iterations;
-    private final String salt;  // in hex; empty for none
-
-    NSEC3PARAMRR(final String domain, final int ttl, final int hashAlgorithm,
-                 final int flags, final int iterations, final String salt) {
-        super(domain, RRCode.NSEC3PARAM, ttl);
-        this.hashAlgorithm = hashAlgorithm;
-        this.flags = flags;
-        this.iterations = iterations;
-        this.salt = salt;
+record NSEC3PARAMRR(String name, int ttl, int hashAlgorithm, int flags, int iterations,
+                    String salt) implements RR {
+    @Override
+    public RRCode type() {
+        return RRCode.NSEC3PARAM;
     }
 
     byte[] getSaltBytes() {

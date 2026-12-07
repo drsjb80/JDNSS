@@ -271,7 +271,7 @@ public class DnssecValidatorTest {
         );
 
         // Just accessing the fields shouldn't throw
-        Assert.assertEquals(inception, rrsig.getSignatureInception());
-        Assert.assertEquals(expiration, rrsig.getSignatureExpiration());
+        Assert.assertEquals(inception, rrsig.signatureInception());
+        Assert.assertEquals(expiration, rrsig.signatureExpiration());
     }
 }

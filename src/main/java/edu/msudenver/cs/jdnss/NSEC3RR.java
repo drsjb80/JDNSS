@@ -1,9 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.ToString;
-
 import java.util.HexFormat;
 import java.util.Set;
 
@@ -12,32 +8,19 @@ import java.util.Set;
  * owner is the hash of a name in the zone, as a label in front of the zone's
  * own name; it names the next hash in order, and lists the types the
  * original name has.  A name whose hash falls between the two isn't there.
+ *
+ * @param salt in hex; empty for none
+ * @param nextHashedOwnerName in base32hex
  */
-@Getter
-@ToString
-@EqualsAndHashCode(callSuper = true)
-class NSEC3RR extends BaseRR {
+record NSEC3RR(String name, int ttl, int hashAlgorithm, int flags, int iterations,
+               String salt, String nextHashedOwnerName, Set<RRCode> types) implements RR {
     // Section 3.1.2.1: names between this hash and the next may be unsigned
     // delegations, which have no NSEC3 of their own.
     private static final int OPT_OUT = 0x01;
 
-    private final int hashAlgorithm;
-    private final int flags;
-    private final int iterations;
-    private final String salt;              // in hex; empty for none
-    private final String nextHashedOwnerName;  // in base32hex
-    private final Set<RRCode> types;
-
-    NSEC3RR(final String domain, final int ttl, final int hashAlgorithm,
-            final int flags, final int iterations, final String salt,
-            final String nextHashedOwnerName, final Set<RRCode> types) {
-        super(domain, RRCode.NSEC3, ttl);
-        this.hashAlgorithm = hashAlgorithm;
-        this.flags = flags;
-        this.iterations = iterations;
-        this.salt = salt;
-        this.nextHashedOwnerName = nextHashedOwnerName;
-        this.types = types;
+    @Override
+    public RRCode type() {
+        return RRCode.NSEC3;
     }
 
     boolean isOptOut() {
@@ -46,7 +29,7 @@ class NSEC3RR extends BaseRR {
 
     /** The hash this record is for: the first label of its owner name. */
     String getHashedOwnerName() {
-        return name().substring(0, name().indexOf('.'));
+        return name.substring(0, name.indexOf('.'));
     }
 
     @Override

@@ -31,14 +31,14 @@ public final class DnssecValidator {
         final DNSKEYRR signingKey = findSigningKey(rrsig, dnssecKeys);
         if (signingKey == null) {
             throw new DnssecValidationException(
-                    "No signing key found for RRSIG (keyTag=" + rrsig.getKeyTag() + ")"
+                    "No signing key found for RRSIG (keyTag=" + rrsig.keyTag() + ")"
             );
         }
 
-        final DnssecAlgorithm algorithm = getAlgorithm(signingKey.getAlgorithm());
+        final DnssecAlgorithm algorithm = getAlgorithm(signingKey.algorithm());
         if (algorithm == null) {
             throw new DnssecValidationException(
-                    "Unsupported DNSSEC algorithm: " + signingKey.getAlgorithm()
+                    "Unsupported DNSSEC algorithm: " + signingKey.algorithm()
             );
         }
 
@@ -46,14 +46,14 @@ public final class DnssecValidator {
 
         byte[] signature;
         try {
-            signature = Base64.getDecoder().decode(rrsig.getSignature().getBytes(StandardCharsets.UTF_8));
+            signature = Base64.getDecoder().decode(rrsig.signature().getBytes(StandardCharsets.UTF_8));
         } catch (IllegalArgumentException e) {
             throw new DnssecValidationException("Invalid Base64 encoding in RRSIG signature", e);
         }
 
         byte[] publicKeyMaterial;
         try {
-            publicKeyMaterial = Base64.getDecoder().decode(signingKey.getPublicKey().getBytes(StandardCharsets.UTF_8));
+            publicKeyMaterial = Base64.getDecoder().decode(signingKey.publicKey().getBytes(StandardCharsets.UTF_8));
         } catch (IllegalArgumentException e) {
             throw new DnssecValidationException("Invalid Base64 encoding in DNSKEY public key", e);
         }
@@ -66,26 +66,26 @@ public final class DnssecValidator {
 
         // The times are unsigned 32-bit numbers of seconds (RFC 4034 section
         // 3.1.5), which an int holds as negative after January 2038.
-        final long inception = Integer.toUnsignedLong(rrsig.getSignatureInception());
-        final long expiration = Integer.toUnsignedLong(rrsig.getSignatureExpiration());
+        final long inception = Integer.toUnsignedLong(rrsig.signatureInception());
+        final long expiration = Integer.toUnsignedLong(rrsig.signatureExpiration());
 
         if (inception > now) {
             throw new DnssecValidationException(
-                    "Signature not yet valid (inception: " + rrsig.getSignatureInception() + ", now: " + now + ")"
+                    "Signature not yet valid (inception: " + rrsig.signatureInception() + ", now: " + now + ")"
             );
         }
 
         if (expiration < now) {
             throw new DnssecValidationException(
-                    "Signature expired (expiration: " + rrsig.getSignatureExpiration() + ", now: " + now + ")"
+                    "Signature expired (expiration: " + rrsig.signatureExpiration() + ", now: " + now + ")"
             );
         }
     }
 
     private static DNSKEYRR findSigningKey(final RRSIG rrsig, final List<DNSKEYRR> dnssecKeys) {
         for (final DNSKEYRR key : dnssecKeys) {
-            if (key.getAlgorithm() == rrsig.getAlgorithm() &&
-                key.calculateKeyTag() == rrsig.getKeyTag()) {
+            if (key.algorithm() == rrsig.algorithm() &&
+                key.calculateKeyTag() == rrsig.keyTag()) {
                 return key;
             }
         }

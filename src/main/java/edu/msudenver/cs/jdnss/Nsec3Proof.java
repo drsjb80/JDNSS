@@ -109,7 +109,7 @@ final class Nsec3Proof {
                 continue;
             }
             final String owner = nsec3.getHashedOwnerName().toUpperCase(Locale.ROOT);
-            final String next = nsec3.getNextHashedOwnerName().toUpperCase(Locale.ROOT);
+            final String next = nsec3.nextHashedOwnerName().toUpperCase(Locale.ROOT);
             final boolean isLast = next.compareTo(owner) <= 0;
             final boolean afterOwner = hash.compareTo(owner) > 0;
             final boolean beforeNext = hash.compareTo(next) < 0;
@@ -122,21 +122,21 @@ final class Nsec3Proof {
 
     /** While a zone changes its salt, it may have NSEC3 records of two chains. */
     private static boolean isInChain(final NSEC3RR nsec3, final NSEC3PARAMRR parameters) {
-        return nsec3.getHashAlgorithm() == parameters.getHashAlgorithm()
-                && nsec3.getIterations() == parameters.getIterations()
-                && nsec3.getSalt().equalsIgnoreCase(parameters.getSalt());
+        return nsec3.hashAlgorithm() == parameters.hashAlgorithm()
+                && nsec3.iterations() == parameters.iterations()
+                && nsec3.salt().equalsIgnoreCase(parameters.salt());
     }
 
     private static String hashOf(final Zone zone, final String name) {
         final NSEC3PARAMRR parameters = parameters(zone);
-        return Nsec3Hash.hashedLabel(name, parameters.getSaltBytes(), parameters.getIterations());
+        return Nsec3Hash.hashedLabel(name, parameters.getSaltBytes(), parameters.iterations());
     }
 
     /** The zone's NSEC3PARAM, if it has one with a hash this server knows. */
     private static NSEC3PARAMRR parameters(final Zone zone) {
         for (RR rr : zone.get(RRCode.NSEC3PARAM, zone.getName())) {
             final NSEC3PARAMRR parameters = (NSEC3PARAMRR) rr;
-            if (Nsec3Hash.SHA1 == parameters.getHashAlgorithm()) {
+            if (Nsec3Hash.SHA1 == parameters.hashAlgorithm()) {
                 return parameters;
             }
         }

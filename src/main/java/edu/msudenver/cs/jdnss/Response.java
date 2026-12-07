@@ -304,7 +304,7 @@ class Response {
     private void addNegativeSoaSignatures() {
         final String apex = zone.getName();
         for (RR rr : zone.get(RRCode.RRSIG, apex)) {
-            if (((RRSIG) rr).getTypeCovered() == RRCode.SOA) {
+            if (((RRSIG) rr).typeCovered() == RRCode.SOA) {
                 appendToSection(ResponseSection.AUTHORITY,
                         rr.getBytesWithTtl(apex, SOA.getNegativeTtl()));
             }
@@ -564,7 +564,7 @@ class Response {
         logger.traceEntry(name);
         for (RR rr : zone.get(RRCode.RRSIG, name)) {
             final RRSIG rrsig = (RRSIG) rr;
-            if (rrsig.getTypeCovered() == type) {
+            if (rrsig.typeCovered() == type) {
                 appendToSection(section, rrsig.getBytes(name, minimum));
             }
         }

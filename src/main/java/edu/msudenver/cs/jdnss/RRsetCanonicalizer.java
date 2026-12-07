@@ -38,23 +38,23 @@ final class RRsetCanonicalizer {
     /** Owner, type, class, original TTL, data length, data. */
     private static byte[] canonicalRecord(final RRSIG rrsig, final byte[] rdata) {
         byte[] record = canonicalName(rrsig.name());
-        record = Utils.combine(record, Utils.getTwoBytes(rrsig.getTypeCovered().getCode(), 2));
+        record = Utils.combine(record, Utils.getTwoBytes(rrsig.typeCovered().getCode(), 2));
         record = Utils.combine(record, Utils.getTwoBytes(CLASS_IN, 2));
-        record = Utils.combine(record, Utils.getBytes(rrsig.getOriginalttl()));
+        record = Utils.combine(record, Utils.getBytes(rrsig.originalttl()));
         record = Utils.combine(record, Utils.getTwoBytes(rdata.length, 2));
         return Utils.combine(record, rdata);
     }
 
     /** The RRSIG's fields before the signature; the times are 4 bytes each. */
     private static byte[] buildRrsigSignedPortion(final RRSIG rrsig) {
-        byte[] result = Utils.getTwoBytes(rrsig.getTypeCovered().getCode(), 2);
-        result = Utils.combine(result, Utils.getByte(rrsig.getAlgorithm(), 1));
-        result = Utils.combine(result, Utils.getByte(rrsig.getLabels(), 1));
-        result = Utils.combine(result, Utils.getBytes(rrsig.getOriginalttl()));
-        result = Utils.combine(result, Utils.getBytes(rrsig.getSignatureExpiration()));
-        result = Utils.combine(result, Utils.getBytes(rrsig.getSignatureInception()));
-        result = Utils.combine(result, Utils.getTwoBytes(rrsig.getKeyTag(), 2));
-        return Utils.combine(result, canonicalName(rrsig.getSignersName()));
+        byte[] result = Utils.getTwoBytes(rrsig.typeCovered().getCode(), 2);
+        result = Utils.combine(result, Utils.getByte(rrsig.algorithm(), 1));
+        result = Utils.combine(result, Utils.getByte(rrsig.labels(), 1));
+        result = Utils.combine(result, Utils.getBytes(rrsig.originalttl()));
+        result = Utils.combine(result, Utils.getBytes(rrsig.signatureExpiration()));
+        result = Utils.combine(result, Utils.getBytes(rrsig.signatureInception()));
+        result = Utils.combine(result, Utils.getTwoBytes(rrsig.keyTag(), 2));
+        return Utils.combine(result, canonicalName(rrsig.signersName()));
     }
 
     private static byte[] canonicalName(final String name) {

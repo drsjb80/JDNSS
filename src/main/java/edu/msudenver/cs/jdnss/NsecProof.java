@@ -46,7 +46,7 @@ final class NsecProof {
     private static List<NSECRR> covering(final Zone zone, final String name) {
         for (RR rr : zone.getAll(RRCode.NSEC)) {
             final NSECRR nsec = (NSECRR) rr;
-            if (CanonicalOrder.covers(nsec.name(), nsec.getNextDomainName(), name,
+            if (CanonicalOrder.covers(nsec.name(), nsec.nextDomainName(), name,
                     zone.getName())) {
                 return List.of(nsec);
             }

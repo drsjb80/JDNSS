@@ -55,7 +55,7 @@ final class ZoneValidator {
         for (final RR rr : allRecords) {
             if (rr instanceof RRSIG) {
                 final RRSIG rrsig = (RRSIG) rr;
-                if (rrsig.getTypeCovered() == rrsetType && rrsig.name().equalsIgnoreCase(rrsetName)) {
+                if (rrsig.typeCovered() == rrsetType && rrsig.name().equalsIgnoreCase(rrsetName)) {
                     rrsigs.add(rrsig);
                 }
             }

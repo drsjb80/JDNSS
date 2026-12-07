@@ -797,7 +797,10 @@ class Parser {
     }
 
     boolean optionalLeftParen() {
-        if (RRCode.LPAREN == getNextToken()) {
+        // Only look at the next character: if it isn't "(", it starts the
+        // record's data, such as base64, which isn't an ordinary word and
+        // would be reported as an unknown token.
+        if ('(' == getOneWord()) {
             return true;
         }
         st.pushBack();

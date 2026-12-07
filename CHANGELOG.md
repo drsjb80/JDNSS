@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## v4.1.0 - 2026-12-07
+
+**Full Changelog**: https://github.com/drsjb80/JDNSS/compare/v4.0.0...v4.1.0
+
 ## v4.0.0 - 2026-12-07
 
 Everything since v3.0 (166 commits). JDNSS needs Java 21 or later; run it with `java -jar jdnss-4.0.0.jar`.

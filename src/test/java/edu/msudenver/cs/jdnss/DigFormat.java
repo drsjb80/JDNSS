@@ -11,7 +11,7 @@ import java.util.Map;
  */
 final class DigFormat {
     private static final Map<Integer, String> TYPE_NAMES = Map.of(
-            1, "A", 2, "NS", 5, "CNAME", 6, "SOA", 12, "PTR", 28, "AAAA");
+            1, "A", 2, "NS", 5, "CNAME", 6, "SOA", 12, "PTR", 15, "MX", 28, "AAAA", 33, "SRV");
     private static final int IPV6_GROUPS = 8;
 
     private DigFormat() {
@@ -45,6 +45,13 @@ final class DigFormat {
                 return name(rdata);
             case "SOA":
                 return soa(rdata);
+            case "MX":
+                // preference, then the mail server's name
+                return u16(rdata, 0) + " " + nameAt(rdata, 2);
+            case "SRV":
+                // priority, weight, port, then the target's name
+                return u16(rdata, 0) + " " + u16(rdata, 2) + " " + u16(rdata, 4) + " "
+                        + nameAt(rdata, 6);
             default:
                 throw new IllegalArgumentException(type);
         }
@@ -54,6 +61,18 @@ final class DigFormat {
     static String name(final byte[] wire) {
         String text = WireNames.toText(wire);
         return ".".equals(text) ? text : text + ".";
+    }
+
+    private static int u16(final byte[] rdata, final int at) {
+        return (rdata[at] & 0xff) << 8 | (rdata[at + 1] & 0xff);
+    }
+
+    private static String nameAt(final byte[] rdata, final int at) {
+        try {
+            return name(WireNames.readName(rdata, at).wire());
+        } catch (MalformedMessageException e) {
+            throw new IllegalArgumentException("no name at " + at, e);
+        }
     }
 
     private static String ipv4(final byte[] rdata) {

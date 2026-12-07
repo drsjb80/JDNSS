@@ -6,6 +6,7 @@ import org.junit.Test;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -76,7 +77,7 @@ public class RRsTest
     public void nsecGetBytesTest() {
         byte expected[] = {0x04, 'h', 'o', 's', 't',
                 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
-                0x03, 'c', 'o', 'm', 0x00,0x00,
+                0x03, 'c', 'o', 'm', 0x00,
                 0x00, 0x06, 0x40, 0x01, 0x00, 0x00, 0x00, 0x03};
         Set<RRCode> rrSet = new HashSet<>();
         rrSet.add(RRCode.A);
@@ -84,7 +85,7 @@ public class RRsTest
         rrSet.add(RRCode.RRSIG);
         rrSet.add(RRCode.NSEC);
         NSECRR nsec = new NSECRR("alfa.example.com.",
-                86400,"host.example.com.", rrSet);
+                86400,"host.example.com", rrSet);
 
         Assert.assertArrayEquals(expected, nsec.getBytes());
     }
@@ -177,7 +178,7 @@ public class RRsTest
     public void nsecGetBytesTest2() {
         byte expected[] = {0x04, 'h', 'o', 's', 't',
                 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
-                0x03, 'c', 'o', 'm', 0x00,0x00,
+                0x03, 'c', 'o', 'm', 0x00,
                 0x00, 0x07, 0x40, 0x00, 0x00, 0x08, 0x00, 0x03, 0x30};
         Set<RRCode> rrSet = new HashSet<>();
         rrSet.add(RRCode.A);
@@ -187,7 +188,38 @@ public class RRsTest
         rrSet.add(RRCode.NSEC3);
         rrSet.add(RRCode.NSEC3PARAM);
         NSECRR nsec = new NSECRR("alfa.example.com.",
-                86400,"host.example.com.", rrSet);
+                86400,"host.example.com", rrSet);
+        Assert.assertArrayEquals(expected, nsec.getBytes());
+    }
+
+    /*
+    RFC 4034 section 4.1.2: the types are split into windows of 256.  Each
+    window is its number, the length of its map, then the map, in which type
+    window * 256 + n is bit n, counting from the high bit of the first byte.
+    */
+    @Test
+    public void nsecListsEveryTypeItIsGiven() {
+        Set<RRCode> types = EnumSet.of(RRCode.A, RRCode.SRV, RRCode.TLSA);
+        NSECRR nsec = new NSECRR("alfa.example.com.", 300, "b", types);
+
+        byte[] expected = {
+                0x01, 'b', 0x00,
+                0x00, 0x07,                                  // window 0, 7 bytes
+                0x40, 0x00, 0x00, 0x00, 0x40, 0x00, 0x08};   // A is 1, SRV 33, TLSA 52
+
+        Assert.assertArrayEquals(expected, nsec.getBytes());
+    }
+
+    @Test
+    public void nsecPutsCaaInTheSecondWindow() {
+        Set<RRCode> types = EnumSet.of(RRCode.A, RRCode.CAA);
+        NSECRR nsec = new NSECRR("alfa.example.com.", 300, "b", types);
+
+        byte[] expected = {
+                0x01, 'b', 0x00,
+                0x00, 0x01, 0x40,    // window 0: A, type 1
+                0x01, 0x01, 0x40};   // window 1: CAA, type 257 = 256 + 1
+
         Assert.assertArrayEquals(expected, nsec.getBytes());
     }
 

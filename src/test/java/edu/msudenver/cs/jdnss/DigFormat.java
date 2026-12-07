@@ -1,0 +1,118 @@
+package edu.msudenver.cs.jdnss;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Records written the way dig writes them ("presentation format", RFC 1035
+ * section 5.1), so a test can compare JDNSS's replies with dig output shown
+ * in the documentation.  It knows the types the record pages show.
+ */
+final class DigFormat {
+    private static final Map<Integer, String> TYPE_NAMES = Map.of(
+            1, "A", 2, "NS", 5, "CNAME", 6, "SOA", 12, "PTR", 28, "AAAA");
+    private static final int IPV6_GROUPS = 8;
+
+    private DigFormat() {
+    }
+
+    static List<String> records(final List<DnsMessage.WireRecord> records) {
+        List<String> lines = new ArrayList<>();
+        for (DnsMessage.WireRecord record : records) {
+            lines.add(record(record));
+        }
+        return lines;
+    }
+
+    /** One record: "www.example.com. 3600 IN A 192.0.2.1". */
+    static String record(final DnsMessage.WireRecord record) {
+        String type = TYPE_NAMES.get(record.type());
+        if (null == type) {
+            throw new IllegalArgumentException("DigFormat doesn't know type " + record.type());
+        }
+        return name(record.name()) + "\t" + record.ttl() + "\tIN\t" + type + "\t"
+                + data(type, record.rdata());
+    }
+
+    private static String data(final String type, final byte[] rdata) {
+        switch (type) {
+            case "A":
+                return ipv4(rdata);
+            case "AAAA":
+                return ipv6(rdata);
+            case "NS": case "CNAME": case "PTR":
+                return name(rdata);
+            case "SOA":
+                return soa(rdata);
+            default:
+                throw new IllegalArgumentException(type);
+        }
+    }
+
+    /** A name with its final dot, as dig shows it: "www.example.com.". */
+    static String name(final byte[] wire) {
+        String text = WireNames.toText(wire);
+        return ".".equals(text) ? text : text + ".";
+    }
+
+    private static String ipv4(final byte[] rdata) {
+        return (rdata[0] & 0xff) + "." + (rdata[1] & 0xff) + "." + (rdata[2] & 0xff) + "."
+                + (rdata[3] & 0xff);
+    }
+
+    /**
+     * RFC 5952's form, as dig prints it: lower case, no leading zeros, and
+     * the longest run of two or more zero groups (the first, if two are as
+     * long) written as "::".
+     */
+    static String ipv6(final byte[] rdata) {
+        int[] groups = new int[IPV6_GROUPS];
+        for (int i = 0; i < IPV6_GROUPS; i++) {
+            groups[i] = (rdata[2 * i] & 0xff) << 8 | (rdata[2 * i + 1] & 0xff);
+        }
+
+        int bestStart = -1;
+        int bestLength = 1;
+        for (int start = 0; start < IPV6_GROUPS; start++) {
+            int length = 0;
+            while (start + length < IPV6_GROUPS && 0 == groups[start + length]) {
+                length++;
+            }
+            if (length > bestLength) {
+                bestStart = start;
+                bestLength = length;
+            }
+        }
+
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < IPV6_GROUPS; i++) {
+            if (i == bestStart) {
+                text.append("::");
+                i += bestLength - 1;
+                continue;
+            }
+            if (text.length() > 0 && ':' != text.charAt(text.length() - 1)) {
+                text.append(':');
+            }
+            text.append(Integer.toHexString(groups[i]));
+        }
+        return text.toString();
+    }
+
+    private static String soa(final byte[] rdata) {
+        try {
+            WireNames.NameRead mname = WireNames.readName(rdata, 0);
+            WireNames.NameRead rname = WireNames.readName(rdata, mname.next());
+            StringBuilder text = new StringBuilder(name(mname.wire()) + " " + name(rname.wire()));
+            for (int at = rname.next(); at < rname.next() + 20; at += 4) {
+                long counter = (rdata[at] & 0xffL) << 24 | (rdata[at + 1] & 0xff) << 16
+                        | (rdata[at + 2] & 0xff) << 8 | (rdata[at + 3] & 0xff);
+                text.append(' ').append(counter);
+            }
+            return text.toString();
+        } catch (MalformedMessageException e) {
+            throw new IllegalArgumentException("not an SOA record", e);
+        }
+    }
+}

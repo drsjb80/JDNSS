@@ -11,12 +11,13 @@ public final class DnssecValidator {
     private static final Map<Integer, DnssecAlgorithm> ALGORITHMS = new HashMap<>();
 
     static {
-        registerRSAAlgorithm(5, "SHA1withRSA");
-        registerRSAAlgorithm(7, "SHA256withRSA");
-        registerRSAAlgorithm(8, "SHA512withRSA");
-        registerRSAAlgorithm(10, "SHA1withRSA");
+        // The numbers are IANA's DNSSEC algorithm numbers (RFC 8624).
+        registerRSAAlgorithm(5, "SHA1withRSA");     // RSASHA1
+        registerRSAAlgorithm(7, "SHA1withRSA");     // RSASHA1-NSEC3-SHA1: the same, for NSEC3 zones (RFC 5155)
+        registerRSAAlgorithm(8, "SHA256withRSA");   // RSASHA256 (RFC 5702)
+        registerRSAAlgorithm(10, "SHA512withRSA");  // RSASHA512 (RFC 5702)
 
-        registerECDSAAlgorithm(13, "SHA256withECDSA", "secp256r1");
+        registerECDSAAlgorithm(13, "SHA256withECDSA", "secp256r1");  // RFC 6605
         registerECDSAAlgorithm(14, "SHA384withECDSA", "secp384r1");
     }
 

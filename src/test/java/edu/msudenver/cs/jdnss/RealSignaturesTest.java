@@ -69,6 +69,30 @@ public class RealSignaturesTest {
     }
 
     @Test
+    public void everyAlgorithmTheCheckKnowsWorks() throws Exception {
+        // Zones in src/test/resources/dnssec/algorithms, each signed with one
+        // key of an algorithm (RFC 8624's list): RSASHA1 (5), NSEC3RSASHA1 (7),
+        // RSASHA256 (8), RSASHA512 (10) and ECDSAP384SHA384 (14).
+        for (String algorithm : List.of("rsasha1", "nsec3rsasha1", "rsasha256", "rsasha512",
+                "ecdsap384sha384")) {
+            String name = algorithm + ".example";
+            BindZone signed = new BindZone(name);
+            try (InputStream in = new FileInputStream("src/test/resources/dnssec/algorithms/" + name)) {
+                new Parser(in, signed, null).RRs();
+            }
+            signed.setDnssecEnabled(true);
+
+            for (RRCode type : List.of(RRCode.SOA, RRCode.DNSKEY)) {
+                Assert.assertEquals(name + " " + type, ValidationResult.VALID,
+                        ZoneValidator.validate(type, name, signed.get(type, name), signed));
+            }
+            String www = "www." + name;
+            Assert.assertEquals(www, ValidationResult.VALID,
+                    ZoneValidator.validate(RRCode.A, www, signed.get(RRCode.A, www), signed));
+        }
+    }
+
+    @Test
     public void aChangedRecordFailsItsSignature() {
         List<RR> changed = List.of(new ARR("www.example.com", 3600, "192.0.2.99"));
 

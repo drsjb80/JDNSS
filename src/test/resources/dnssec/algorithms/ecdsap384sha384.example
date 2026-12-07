@@ -1,0 +1,27 @@
+; File written on Mon Dec  7 12:50:59 2026
+; dnssec-signzone version 9.20.31
+ecdsap384sha384.example.		      3600 IN SOA	ns1.ecdsap384sha384.example. hostmaster.ecdsap384sha384.example. 1 7200 3600 1209600 300
+ecdsap384sha384.example.		      3600 IN RRSIG	SOA 14 2 3600 20360101000000 20260101000000 45256 ecdsap384sha384.example. ANcotibML3rYJ241NDbe5091w3Z2PCU9PwUmdt/2I5wDT0kcA08lFU8O Y3LuRrOmekAa4RTb1HO0vWrUUDDK5gWQdyXLeFa0MYh8rlyprGTjjvFh 52MsptGg4/+ZD9d6
+; resign=20360101000000
+ecdsap384sha384.example.		      3600 IN NS	ns1.ecdsap384sha384.example.
+ecdsap384sha384.example.		      3600 IN RRSIG	NS 14 2 3600 20360101000000 20260101000000 45256 ecdsap384sha384.example. bVSmuEcXRfY2VQo7Mi9JgIbBWabMFZZYl/hsL1QDtuBczsyJBK+oafEz ZUMZ6X42/p/gs1Aue1aCHN6GS9UMY+NKg+Pk4obWjUQ12uanJ91aWrpR WeBSpRLAnfiKj/8u
+; resign=20360101000000
+ecdsap384sha384.example.		      300 IN NSEC	ns1.ecdsap384sha384.example. NS SOA RRSIG NSEC DNSKEY
+ecdsap384sha384.example.		      300 IN RRSIG	NSEC 14 2 300 20360101000000 20260101000000 45256 ecdsap384sha384.example. 9U3OLSFNQMDcvHxTm1TdM2kX4gpqAcku9ctZFbvqdUouiVJSW22OgBi6 5yf3ewRPkY56O+zMNbaanmYPCiImwsHEhtCrb7pGa6S4aKctC7D3d18L MisjetWmYilYz/cn
+; resign=20360101000000
+ecdsap384sha384.example.		      3600 IN DNSKEY	257 3 14 2CBnbCgR5YgvfVyxL8YPjRZxXzJEHbfz7/ututmRrrfQk6PH8mu4KW9t PQJ/ItpGYRiulyhXzPBcMudLtvQgP007LYtQYtTc0LEwk5sAp3KssEWI 399R/QoKxcObZkTf
+ecdsap384sha384.example.		      3600 IN RRSIG	DNSKEY 14 2 3600 20360101000000 20260101000000 45256 ecdsap384sha384.example. 4xJ9Mhd3HQ9/hxKr4Xcyaw0HcMX110DQXb4zy7yILp+jvH4NHcZy/PFF MiU/h7AxdYrW3+EG59G6icBhqC0Sm7RcJyStG9n3e+kukazMUcsZnlsc ScNxVdEu/lVWZnkX
+; resign=20360101000000
+ns1.ecdsap384sha384.example.		      3600 IN A		192.0.2.53
+ns1.ecdsap384sha384.example.		      3600 IN RRSIG	A 14 3 3600 20360101000000 20260101000000 45256 ecdsap384sha384.example. LjO9oZrT1E2c0Qnvd+y1xP6dpQpgyTANQoTzbYrhaDvGuwQyUwHCPmYh 1RK+cipVtTtvkygc40N3Sb5ZXPELU87mxTJqXqqZUpk/8pndi6jrYm8O 36V0DfI053baeiKr
+; resign=20360101000000
+ns1.ecdsap384sha384.example.		      300 IN NSEC	www.ecdsap384sha384.example. A RRSIG NSEC
+ns1.ecdsap384sha384.example.		      300 IN RRSIG	NSEC 14 3 300 20360101000000 20260101000000 45256 ecdsap384sha384.example. IxwSDupkcQQiRbmDgGcV/eVzWzTBwzJSV17m6JWN0R7UvvAS1ls9fc8m 8PNfK/dEw5Wu4RPc23tZjVp8korUe4sP4zBXsB75ADEHDzW7YvdSPM06 3NFPmDZDIEQzYS+a
+; resign=20360101000000
+www.ecdsap384sha384.example.		      3600 IN A		192.0.2.1
+www.ecdsap384sha384.example.		      3600 IN A		192.0.2.2
+www.ecdsap384sha384.example.		      3600 IN RRSIG	A 14 3 3600 20360101000000 20260101000000 45256 ecdsap384sha384.example. R9uGf2z2f1XlJ57KH560YkqeJKOG/gxYYICP6cggyvboYRZiLtAiA6sz yk5JOr3ZVZtllNBru3yne60atMniIeDSVhzb+nH3mO2ar3MU2V5zsk/g KRMAUS2VvFKcsjlc
+; resign=20360101000000
+www.ecdsap384sha384.example.		      300 IN NSEC	ecdsap384sha384.example. A RRSIG NSEC
+www.ecdsap384sha384.example.		      300 IN RRSIG	NSEC 14 3 300 20360101000000 20260101000000 45256 ecdsap384sha384.example. EJS0wgJPKlEdy5SdNl26LfTKQDzs9/jgqzgpAOySkbepvc/62zd6TM5Y tqOr/RQ3APQjG8Ct7WAxMxS3PbwkIiJiy5M4d2fauVnyE5pNwdcgqniL 9htV/cpxqeaq6JFm
+; resign=20360101000000

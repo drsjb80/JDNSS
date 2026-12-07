@@ -113,23 +113,32 @@ class BindZone extends Zone {
         }
 
         Map<String, List<RR>> h = getTable(rr.getType());
+        final String key = keyFor(name);
 
-        logger.trace(h.get(name));
+        logger.trace(h.get(key));
 
-        List<RR> value = h.get(name);
+        List<RR> value = h.get(key);
 
         /*
         ** if there isn't already a entry
         */
         if (value == null) {
             value = new ArrayList<>();
-            h.put(name, value);
+            h.put(key, value);
             value.add(rr);
         } else if (!value.contains(rr)) {
             value.add(rr);
         } else {
             logger.info(rr + " already present");
         }
+    }
+
+    /**
+     * Names are kept in lower case, since WWW.Example.COM and
+     * www.example.com are the same name (RFC 4343).
+     */
+    private static String keyFor(final String name) {
+        return name.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -149,7 +158,7 @@ class BindZone extends Zone {
             return Collections.emptyList();
         }
 
-        List<RR> v = h.get(name);
+        List<RR> v = h.get(keyFor(name));
         logger.trace(v);
         if (v == null) {
             return Collections.emptyList();

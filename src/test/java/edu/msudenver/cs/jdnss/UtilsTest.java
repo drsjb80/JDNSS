@@ -280,6 +280,16 @@ public class UtilsTest
     }
 
     @Test
+    public void findLongestMatchesWholeLabelsOnly() {
+        Set<String> zones = new HashSet<>(Arrays.asList("example.com", "ample.com"));
+
+        Assert.assertEquals("example.com", Utils.findLongest(zones, "www.example.com"));
+        Assert.assertEquals("example.com", Utils.findLongest(zones, "EXAMPLE.COM"));
+        Assert.assertNull("badexample.com ends in the same letters, not labels",
+                Utils.findLongest(Set.of("example.com"), "badexample.com"));
+    }
+
+    @Test
     public void IPV6()
     {
         // IPv6 unassigned

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 final class Utils {
@@ -29,11 +30,16 @@ final class Utils {
         logger.traceEntry(s);
 
         String longest = null;
+        final String name = s.toLowerCase(Locale.ROOT);
 
         for (String next : e) {
             logger.info(next);
 
-            if (s.toLowerCase().endsWith(next.toLowerCase())) {
+            // Whole labels only: badexample.com isn't below example.com.
+            final String zone = next.toLowerCase(Locale.ROOT);
+            final boolean inZone = zone.isEmpty() || name.equals(zone)
+                    || name.endsWith("." + zone);
+            if (inZone) {
                 if (longest == null || next.length() > longest.length()) {
                     longest = next;
                 }

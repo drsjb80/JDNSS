@@ -31,10 +31,7 @@ Group | Types
 [Text and host information](text) | TXT, HINFO
 [Security policy](security) | CAA, TLSA
 [DNSSEC](dnssec) | DNSKEY, RRSIG, DS, NSEC, NSEC3, NSEC3PARAM
-EDNS | OPT, which is never in a zone file
-
-The rest of the group pages are being written; this list links to each
-as it arrives.
+[EDNS](edns) | OPT, which is never in a zone file
 
 Every example on these pages is checked: a test
 (`RecordExamplesTest`) serves each page's zone files, asks each `dig`

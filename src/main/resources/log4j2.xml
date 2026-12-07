@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Every class logs through the one logger named "JDNSS", whose level the
+  logLevel option sets at startup (ERROR by default).  This file only
+  says where messages go and how they look.
+-->
 <Configuration status="ERROR">
   <Appenders>
     <Console name="Console" target="SYSTEM_OUT">
@@ -9,13 +14,5 @@
     <Root level="error">
       <AppenderRef ref="Console"/>
     </Root>
-    <Logger
-        name="edu.msudenver.cs.jdnss.UDP"
-        level="trace"
-        additivity="false"/>
-    <Logger
-        name="edu.msudenver.cs.jdnss.UDPThread"
-        level="trace"
-        additivity="false"/>
   </Loggers>
 </Configuration>

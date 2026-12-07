@@ -71,30 +71,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
-                <configuration>
-                    <release>21</release>
-                </configuration>
-            </plugin>
-            <plugin>
-                <artifactId>maven-assembly-plugin</artifactId>
-                <version>3.7.1</version>
-                <configuration>
-                    <descriptorRefs>
-                        <descriptorRef>jar-with-dependencies</descriptorRef>
-                    </descriptorRefs>
-                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.4.2</version>
-                <configuration>
-                    <archive>
-                        <manifest>
-                            <mainClass>edu.msudenver.cs.jdnss.JDNSS</mainClass>
-                        </manifest>
-                    </archive>
-                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -191,6 +172,13 @@
                     <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
                 </configuration>
             </plugin>
+            <!-- Lint: mvn compile spotbugs:spotbugs (or spotbugs:check to fail
+                 on findings); the report is target/spotbugsXml.xml. -->
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.9.8.1</version>
+            </plugin>
         </plugins>
         <resources>
             <resource>
@@ -199,20 +187,6 @@
             </resource>
         </resources>
     </build>
-    <reporting>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-project-info-reports-plugin</artifactId>
-                <version>3.7.0</version>
-            </plugin>
-            <plugin>
-                <groupId>com.github.spotbugs</groupId>
-                <artifactId>spotbugs-maven-plugin</artifactId>
-                <version>4.8.6.4</version>
-            </plugin>
-        </plugins>
-    </reporting>
     <organization>
         <name>MSU Denver Computer Science</name>
         <url>http://cs.msudenver.edu</url>
@@ -240,11 +214,11 @@
         <url>https://github.com/drsjb80/JDNSS/issues</url>
     </issueManagement>
     <description>
-        JDNSS is a small DNS server written in Java. It was written to be both
-        more portable and more secure due to its implementation in Java. It is
-        currently intended for use as a "leaf" server as it does not do iterative
-        or recursive lookups for clients, nor does it do any cacheing. It reads
-        BIND zone files.
+        JDNSS is a small DNS server written in Java. The authoritative
+        server answers from BIND zone files or a JDBC database, over UDP,
+        TCP, TLS and HTTPS, and supports DNSSEC and DNS cookies. The
+        project also includes a recursive resolver with caches
+        (JDNSSResolver) and an mDNS and DNS-SD responder (JDNSSmDNS).
     </description>
     <licenses>
         <license>

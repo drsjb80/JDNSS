@@ -14,7 +14,7 @@ abstract class Zone {
     // Every type a zone can hold.
     private static final Set<RRCode> STORED_TYPES = EnumSet.of(
             RRCode.A, RRCode.AAAA, RRCode.NS, RRCode.MX, RRCode.CNAME, RRCode.PTR,
-            RRCode.TXT, RRCode.HINFO, RRCode.SOA, RRCode.DNSKEY, RRCode.RRSIG,
+            RRCode.TXT, RRCode.HINFO, RRCode.SOA, RRCode.DNSKEY, RRCode.DS, RRCode.RRSIG,
             RRCode.NSEC, RRCode.NSEC3, RRCode.NSEC3PARAM, RRCode.SRV, RRCode.TLSA,
             RRCode.CAA);
 

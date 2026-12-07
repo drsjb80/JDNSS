@@ -22,6 +22,7 @@ final class RecordParserRegistry {
         REGISTRY.put(RRCode.SOA, new SOARecordParser());
         REGISTRY.put(RRCode.RRSIG, new RRSIGRecordParser());
         REGISTRY.put(RRCode.DNSKEY, new DNSKEYRecordParser());
+        REGISTRY.put(RRCode.DS, new DSRecordParser());
         REGISTRY.put(RRCode.NSEC, new NSECRecordParser());
         REGISTRY.put(RRCode.NSEC3, new NSEC3RecordParser());
         REGISTRY.put(RRCode.NSEC3PARAM, new NSEC3PARAMRecordParser());

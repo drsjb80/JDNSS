@@ -61,6 +61,7 @@ class BindZone extends Zone {
         tableOfTables.put(RRCode.HINFO, new HashMap<>());
         tableOfTables.put(RRCode.SOA, new HashMap<>());
         tableOfTables.put(RRCode.DNSKEY, new HashMap<>());
+        tableOfTables.put(RRCode.DS, new HashMap<>());
         tableOfTables.put(RRCode.RRSIG, new HashMap<>());
         tableOfTables.put(RRCode.NSEC, new HashMap<>());
         tableOfTables.put(RRCode.NSEC3, new HashMap<>());

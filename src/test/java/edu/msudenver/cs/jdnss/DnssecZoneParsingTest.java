@@ -120,6 +120,58 @@ public class DnssecZoneParsingTest {
         Assert.assertEquals(key, ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).getPublicKey());
     }
 
+    private static final String DIGEST =
+            "308B95B6C62CC68873C1AB5E0851552C5EA376CF45995DF60919F5D6EAE19F48";
+
+    private static DSRR theDs(final BindZone zone) {
+        List<RR> records = zone.get(RRCode.DS, "shop.example.com");
+        Assert.assertEquals(1, records.size());
+        return (DSRR) records.get(0);
+    }
+
+    @Test
+    public void aDsWithItsDigestInTwoWordsIsRead() throws Exception {
+        // As dnssec-signzone writes it, even one record per line.
+        BindZone zone = parse(String.join("\n",
+                "example.com. 3600 IN SOA ns1.example.com. hostmaster.example.com. 1 7200 3600 1209600 300",
+                "shop.example.com. 3600 IN DS 22684 13 2 " + DIGEST.substring(0, 56) + " "
+                        + DIGEST.substring(56),
+                "www.example.com. 3600 IN A 192.0.2.1"));
+
+        Assert.assertEquals(DIGEST, theDs(zone).getDigest());
+        Assert.assertEquals("the record after it", 1, zone.get(RRCode.A, "www.example.com").size());
+    }
+
+    @Test
+    public void aDsInParenthesesIsRead() throws Exception {
+        BindZone zone = parse(String.join("\n",
+                "example.com. 3600 IN SOA ns1.example.com. hostmaster.example.com. 1 7200 3600 1209600 300",
+                "shop.example.com. 3600 IN DS 22684 13 2 (",
+                "        " + DIGEST.substring(0, 32),
+                "        " + DIGEST.substring(32) + " )"));
+
+        Assert.assertEquals(DIGEST, theDs(zone).getDigest());
+    }
+
+    @Test
+    public void aDsGoesOnTheWireAsRfc4034Says() throws Exception {
+        // Key tag (2 bytes), algorithm, digest type, then the digest (section 5.1).
+        DSRR ds = new DSRR("shop.example.com", 3600, 22684, 13, 2, "0aFF");
+
+        Assert.assertArrayEquals(new byte[] {0x58, (byte) 0x9c, 13, 2, 0x0a, (byte) 0xff},
+                ds.getBytes());
+    }
+
+    @Test
+    public void aDsDigestMustBeHex() throws Exception {
+        // A bad record stops the zone file there, with an error in the log.
+        BindZone zone = parse(String.join("\n",
+                "example.com. 3600 IN SOA ns1.example.com. hostmaster.example.com. 1 7200 3600 1209600 300",
+                "shop.example.com. 3600 IN DS 22684 13 2 not+hex"));
+
+        Assert.assertTrue(zone.get(RRCode.DS, "shop.example.com").isEmpty());
+    }
+
     @Test
     public void base64PiecesThatLookLikeOtherWordsAreStillBase64() throws Exception {
         // In parentheses, a piece may happen to be all digits, all hex, or a

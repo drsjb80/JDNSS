@@ -105,6 +105,16 @@ public class DnssecAnswersTest {
         check("_tcp.example.com A", NOERROR);
     }
 
+    @Test
+    public void theParentZoneAnswersForADs() throws Exception {
+        check("shop.example.com DS", NOERROR);
+    }
+
+    @Test
+    public void theParentZoneProvesThereIsNoDs() throws Exception {
+        check("lab.example.com DS", NOERROR);
+    }
+
     // ---- asking, and comparing with BIND ----
 
     private static void check(final String question, final int rcode) throws Exception {

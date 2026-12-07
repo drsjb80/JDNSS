@@ -685,6 +685,7 @@ class Parser {
             case A6:
             case PTR:
             case SRV:
+            case DS:
             case RRSIG:
             case NSEC:
             case NSEC3:
@@ -843,6 +844,19 @@ class Parser {
             st.eolIsSignificant(false);
         }
         return base64.toString();
+    }
+
+    /**
+     * Hex data that may be broken into words, as dnssec-signzone writes a DS
+     * record's digest.  Hex digits are also base64 characters, so the words
+     * are read the same way, then checked.
+     */
+    String getHexData(final boolean inParentheses) {
+        final String hex = getBase64(inParentheses);
+        if (!HEX_PATTERN.matcher(hex).matches() || hex.length() % 2 != 0) {
+            throw parseFailure("Expecting hexadecimal at line " + st.lineno());
+        }
+        return hex;
     }
 
     /** The ")" that ends a record begun with "(", if it was. */

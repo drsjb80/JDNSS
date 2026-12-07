@@ -19,7 +19,7 @@
 
 # JDNSS
 
-Three DNS programs in Java, written to be read alongside the RFCs:
+Three DNS programs in Java:
 
 * **JDNSS**, an authoritative server: answers for its zones, from BIND
   zone files or any database with a JDBC driver, over UDP, TCP, TLS (DoT)

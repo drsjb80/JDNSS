@@ -2,8 +2,7 @@
 # install.  The theme is Just the Docs, fetched by GitHub at build time.
 title: JDNSS
 description: >-
-  A DNS server, a recursive resolver and a Multicast DNS responder in Java,
-  written to be read alongside the RFCs.
+  A DNS server, a recursive resolver and a Multicast DNS responder in Java.
 remote_theme: just-the-docs/just-the-docs@v0.12.0
 plugins:
   - jekyll-remote-theme

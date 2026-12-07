@@ -6,7 +6,7 @@ nav_order: 1
 # JDNSS
 {: .fs-9 }
 
-Three DNS programs in Java, written to be read alongside the RFCs.
+Three DNS programs in Java.
 {: .fs-6 .fw-300 }
 
 [Get started](getting-started){: .btn .btn-primary .mr-2 }

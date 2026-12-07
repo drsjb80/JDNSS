@@ -273,7 +273,7 @@ Signing makes them long:
 Serve them both:
 
 ```sh
-java -jar target/jdnss-3.2.1.jar --IPaddresses=UDP@127.0.0.1@5300 \
+java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 \
     docs/records/examples/dnssec/example.com docs/records/examples/dnssec/example.org
 ```
 

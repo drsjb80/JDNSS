@@ -59,7 +59,7 @@ This zone is in
 Serve it:
 
 ```sh
-java -jar target/jdnss-3.2.1.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/srv/example.com
+java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/srv/example.com
 ```
 
 Where to find IMAP over TLS ([RFC 6186](https://www.rfc-editor.org/rfc/rfc6186)).

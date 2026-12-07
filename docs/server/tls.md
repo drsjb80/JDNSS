@@ -33,7 +33,7 @@ password, out of version control.
 ## Running it
 
 ```sh
-java -jar target/jdnss-3.2.1.jar --IPaddresses=TLS@127.0.0.1@8853 \
+java -jar target/jdnss-4.0.0.jar --IPaddresses=TLS@127.0.0.1@8853 \
     --keystoreFile=jdnss.jks --keystorePassword=changeit test.com
 ```
 

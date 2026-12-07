@@ -99,7 +99,7 @@ Its TLSA hash is made up:
 Serve it:
 
 ```sh
-java -jar target/jdnss-3.2.1.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/security/example.com
+java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/security/example.com
 ```
 
 The domain's CAA records. Let's Encrypt may issue ordinary certificates,

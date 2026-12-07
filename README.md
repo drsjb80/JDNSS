@@ -36,7 +36,7 @@ every record type is for, with examples that work.
 
 ```sh
 mvn -B package -DskipTests
-java -jar target/jdnss-3.2.1.jar --IPaddresses=UDP@127.0.0.1@5300 test.com
+java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 test.com
 dig @127.0.0.1 -p 5300 www.test.com        # from another window
 ```
 

@@ -19,13 +19,13 @@ format BIND uses, and answers over UDP, TCP, TLS ([DoT](tls)) and HTTPS
 ## Running it
 
 ```sh
-java -jar target/jdnss-3.2.1.jar [options...] zone-file...
+java -jar target/jdnss-4.0.0.jar [options...] zone-file...
 ```
 
 For example, to serve `test.com` on UDP and TCP port 5300:
 
 ```sh
-java -jar target/jdnss-3.2.1.jar --IPaddresses=UDP@127.0.0.1@5300 --IPaddresses=TCP@127.0.0.1@5300 test.com
+java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 --IPaddresses=TCP@127.0.0.1@5300 test.com
 dig @127.0.0.1 -p 5300 www.test.com
 dig @127.0.0.1 -p 5300 www.test.com +tcp
 ```

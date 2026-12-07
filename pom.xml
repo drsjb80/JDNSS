@@ -125,7 +125,14 @@
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
-                <version>0.8.13</version>
+                <version>0.8.14</version>
+                <configuration>
+                    <!-- Measure only JDNSS: instrumenting the JDK's and
+                         Mockito's classes fails and prints stack traces. -->
+                    <includes>
+                        <include>edu/msudenver/cs/jdnss/**</include>
+                    </includes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
@@ -147,7 +154,13 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
                 <configuration>
-                    <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                    <!-- Mockito's agent is loaded as Java 21 and later want it.
+                         The SQLite driver loads native code, which Java warns
+                         about unless allowed.  The agent adds to the boot class
+                         path, so class sharing is off, or the JVM says it is
+                         only partly on.  Without these the build prints
+                         warnings that aren't problems. -->
+                    <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
                 </configuration>
             </plugin>
         </plugins>

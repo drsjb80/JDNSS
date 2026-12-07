@@ -3,20 +3,6 @@
 [![Changelog](https://github.com/drsjb80/JDNSS/actions/workflows/changelog.yml/badge.svg)](https://github.com/drsjb80/JDNSS/actions/workflows/changelog.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-<table>
-<tr>
-<td>
-<img src="https://github.com/drsjb80/JDNSS/blob/ae7f76240c07cbab1f9f39fe8957207f2f866598/NowWithDNSSEC.png" width="200">
-</td>
-<td>
-<img src="https://github.com/drsjb80/JDNSS/blob/ae7f76240c07cbab1f9f39fe8957207f2f866598/NowWithTLS.png" width="200">
-</td>
-<td>
-<img src="https://github.com/drsjb80/JDNSS/blob/ae7f76240c07cbab1f9f39fe8957207f2f866598/DOH.jpg" width="200">
-</td>
-</tr>
-</table>
-
 # JDNSS
 
 Three DNS programs in Java:

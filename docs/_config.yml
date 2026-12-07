@@ -1,0 +1,30 @@
+# GitHub Pages builds this site itself with Jekyll; there is nothing to
+# install.  The theme is Just the Docs, fetched by GitHub at build time.
+title: JDNSS
+description: >-
+  A DNS server, a recursive resolver and a Multicast DNS responder in Java,
+  written to be read alongside the RFCs.
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+plugins:
+  - jekyll-remote-theme
+
+url: https://drsjb80.github.io
+baseurl: /JDNSS
+
+search_enabled: true
+heading_anchors: true
+back_to_top: true
+back_to_top_text: "Back to top"
+
+aux_links:
+  "JDNSS on GitHub": https://github.com/drsjb80/JDNSS
+
+gh_edit_link: true
+gh_edit_link_text: "Edit this page on GitHub"
+gh_edit_repository: https://github.com/drsjb80/JDNSS
+gh_edit_branch: main
+gh_edit_source: docs
+gh_edit_view_mode: edit
+
+footer_content: >-
+  JDNSS is MIT licensed.  Written at MSU Denver.

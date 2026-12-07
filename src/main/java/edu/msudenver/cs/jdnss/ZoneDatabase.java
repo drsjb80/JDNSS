@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,17 +22,15 @@ import java.util.Set;
  * content, ttl, prio).  Names are stored in lower case with no trailing
  * dot.  Content is the record's data as a zone file writes it
  * ("10 mail.example.com", "\"v=spf1 -all\""), and is read by the zone
- * file parser; an MX or SRV priority may be in prio instead.  Any database with a JDBC driver on the classpath will do; drivers
- * register themselves, so only the URL is needed.
+ * file parser; an MX or SRV priority may be in prio instead.  Any
+ * database with a JDBC driver on the classpath will do; drivers register
+ * themselves, so only the URL is needed.
  *
- * Each lookup opens its own connection, so one ZoneDatabase is safe to
- * share between the worker threads.
- *
- * @param url      the JDBC URL, such as jdbc:postgresql://localhost/dns
- * @param user     who to connect as; null if the URL says, or none is needed
- * @param password that user's password
+ * Each worker thread keeps its own connection, since a JDBC connection
+ * isn't safe to share between threads; the workers are fixed pools, so
+ * there are only ever as many connections as threads.
  */
-record ZoneDatabase(String url, String user, Secret password) {
+final class ZoneDatabase {
     private static final Logger logger = JDNSS.logger;
 
     // Every type a zone file can hold, bar DNSSEC's own: zones in a
@@ -44,9 +43,41 @@ record ZoneDatabase(String url, String user, Secret password) {
     // The types whose priority PowerDNS keeps in the prio column.
     private static final Set<RRCode> PRIORITY_TYPES = EnumSet.of(RRCode.MX, RRCode.SRV);
 
+    // A name exists if it, or a name below it, has any record (RFC 4592
+    // section 2.2.2), counting the rows of type NULL that PowerDNS keeps
+    // for names with only names below them.  RRSIG and NSEC3 rows don't
+    // count, as in BindZone: NSEC3's owners are hashes, not real names.
+    // "!" escapes LIKE's wildcards in the name; it isn't special in any
+    // database's string literals, unlike a backslash.
+    private static final String NAME_EXISTS = "SELECT name FROM records"
+            + " WHERE domain_id = ? AND (name = ? OR name LIKE ? ESCAPE '!')"
+            + " AND (type IS NULL OR type NOT IN ('RRSIG', 'NSEC3'))";
+
+    private final String url;
+    private final String user;
+    private final Secret password;
+    private final ThreadLocal<Connection> connections = new ThreadLocal<>();
+
+    /**
+     * @param url      the JDBC URL, such as jdbc:postgresql://localhost/dns
+     * @param user     who to connect as; null if the URL says, or none is needed
+     * @param password that user's password
+     */
+    ZoneDatabase(final String url, final String user, final Secret password) {
+        this.url = url;
+        this.user = user;
+        this.password = password;
+    }
+
+    /** One query, given a connection; SQLException is left to withConnection. */
+    @FunctionalInterface
+    private interface SqlWork<T> {
+        T run(Connection connection) throws SQLException;
+    }
+
     /** Connects once, so a wrong URL or password stops the server at startup. */
     void checkConnection() {
-        try (Connection ignored = connect()) {
+        try (Connection ignored = DriverManager.getConnection(url, user, password.value())) {
             logger.info("Reading zones from {}", url);
         } catch (SQLException e) {
             throw new ZoneDatabaseException("can't connect to the zone database " + url, e);
@@ -56,29 +87,45 @@ record ZoneDatabase(String url, String user, Secret password) {
     /**
      * The zone nearest to a name: the one named by the most of its
      * labels, so host.lab.example.com is in lab.example.com if both that
-     * and example.com are served.
+     * and example.com are served.  One query asks for them all.
      */
     Optional<DBZone> findZone(final String name) {
+        // www.lab.example.com, lab.example.com, example.com, com.
+        final List<String> candidates = new ArrayList<>();
         String candidate = normalize(name);
-
-        try (Connection connection = connect();
-             PreparedStatement statement = connection.prepareStatement(
-                     "SELECT id FROM domains WHERE name = ?")) {
-            // Try the whole name, then drop one label at a time.
-            while (!candidate.isEmpty()) {
-                statement.setString(1, candidate);
-                try (ResultSet rows = statement.executeQuery()) {
-                    if (rows.next()) {
-                        return Optional.of(new DBZone(candidate, rows.getInt("id"), this));
-                    }
-                }
-                final int dot = candidate.indexOf('.');
-                candidate = dot < 0 ? "" : candidate.substring(dot + 1);
-            }
-            return Optional.empty();
-        } catch (SQLException e) {
-            throw new ZoneDatabaseException("can't look up the zone for " + name, e);
+        while (!candidate.isEmpty()) {
+            candidates.add(candidate);
+            final int dot = candidate.indexOf('.');
+            candidate = dot < 0 ? "" : candidate.substring(dot + 1);
         }
+        if (candidates.isEmpty()) {
+            return Optional.empty();
+        }
+
+        final String sql = "SELECT id, name FROM domains WHERE name IN ("
+                + String.join(", ", Collections.nCopies(candidates.size(), "?")) + ")";
+        return withConnection("can't look up the zone for " + name, connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                for (int i = 0; i < candidates.size(); i++) {
+                    statement.setString(i + 1, candidates.get(i));
+                }
+                return nearest(statement);
+            }
+        });
+    }
+
+    // Of the zones found, the one with the longest name is nearest.
+    private Optional<DBZone> nearest(final PreparedStatement statement) throws SQLException {
+        DBZone nearest = null;
+        try (ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) {
+                final String zoneName = rows.getString("name");
+                if (nearest == null || zoneName.length() > nearest.getName().length()) {
+                    nearest = new DBZone(zoneName, rows.getInt("id"), this);
+                }
+            }
+        }
+        return Optional.ofNullable(nearest);
     }
 
     /** The records of one type at one name in a zone. */
@@ -87,28 +134,82 @@ record ZoneDatabase(String url, String user, Secret password) {
             return List.of();
         }
 
-        final List<RR> records = new ArrayList<>();
-        try (Connection connection = connect();
-             PreparedStatement statement = connection.prepareStatement(
-                     "SELECT name, content, ttl, prio FROM records"
-                             + " WHERE domain_id = ? AND name = ? AND type = ?")) {
-            statement.setInt(1, domainId);
-            statement.setString(2, normalize(name));
-            statement.setString(3, type.name());
+        return withConnection("can't read " + type + " records for " + name, connection -> {
+            final List<RR> records = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT name, content, ttl, prio FROM records"
+                            + " WHERE domain_id = ? AND name = ? AND type = ?")) {
+                statement.setInt(1, domainId);
+                statement.setString(2, normalize(name));
+                statement.setString(3, type.name());
 
-            try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    records.addAll(recordsFrom(type, rows));
+                try (ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        records.addAll(recordsFrom(type, rows));
+                    }
                 }
             }
             return records;
-        } catch (SQLException e) {
-            throw new ZoneDatabaseException("can't read " + type + " records for " + name, e);
+        });
+    }
+
+    /** Whether a name is in a zone: it, or a name below it, has a record. */
+    boolean nameExists(final int domainId, final String name) {
+        final String normalized = normalize(name);
+        return withConnection("can't tell whether " + name + " exists", connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(NAME_EXISTS)) {
+                statement.setMaxRows(1); // one row answers the question
+                statement.setInt(1, domainId);
+                statement.setString(2, normalized);
+                statement.setString(3, "%." + escapeLike(normalized));
+                try (ResultSet rows = statement.executeQuery()) {
+                    return rows.next();
+                }
+            }
+        });
+    }
+
+    /**
+     * Runs a query on this thread's connection.  If it fails, the
+     * connection may have gone stale (the database restarted, or closed it
+     * for being idle), so it is thrown away and the query tried once more
+     * on a new one.  A second failure is a ZoneDatabaseException, which
+     * the worker threads turn into SERVFAIL.
+     */
+    private <T> T withConnection(final String failure, final SqlWork<T> query) {
+        try {
+            return query.run(connection());
+        } catch (SQLException first) {
+            discardConnection();
+            try {
+                return query.run(connection());
+            } catch (SQLException second) {
+                discardConnection();
+                second.addSuppressed(first);
+                throw new ZoneDatabaseException(failure, second);
+            }
         }
     }
 
-    private Connection connect() throws SQLException {
-        return DriverManager.getConnection(url, user, password.value());
+    private Connection connection() throws SQLException {
+        Connection connection = connections.get();
+        if (connection == null) {
+            connection = DriverManager.getConnection(url, user, password.value());
+            connections.set(connection);
+        }
+        return connection;
+    }
+
+    private void discardConnection() {
+        final Connection connection = connections.get();
+        connections.remove();
+        if (connection != null) {
+            try {
+                connection.close();
+            } catch (SQLException e) {
+                logger.debug("Closing a failed connection: {}", e.getMessage());
+            }
+        }
     }
 
     // Names are stored as PowerDNS stores them: lower case (names match in
@@ -116,6 +217,11 @@ record ZoneDatabase(String url, String user, Secret password) {
     private static String normalize(final String name) {
         final String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".") ? lower.substring(0, lower.length() - 1) : lower;
+    }
+
+    // LIKE's wildcards, and "!" itself, matched as themselves.
+    private static String escapeLike(final String name) {
+        return name.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /**

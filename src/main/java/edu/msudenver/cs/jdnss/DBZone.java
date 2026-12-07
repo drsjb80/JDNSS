@@ -28,6 +28,12 @@ final class DBZone extends Zone {
         return name;
     }
 
+    /** One query, rather than one for each type as Zone would make. */
+    @Override
+    boolean exists(final String name) {
+        return database.nameExists(domainId, name);
+    }
+
     @Override
     List<RR> get(final RRCode type, final String name) {
         return database.records(domainId, type, name);

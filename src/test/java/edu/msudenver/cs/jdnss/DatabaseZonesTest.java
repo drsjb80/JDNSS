@@ -72,6 +72,14 @@ public class DatabaseZonesTest {
     }
 
     @Test
+    public void aNameWithOnlyNamesBelowItIsNoDataNotNxdomain() throws Exception {
+        // _sip._udp.example.com has records, so _udp.example.com exists.
+        DnsMessage reply = ServedZones.ask("_udp.example.com", TYPE_A);
+        Assert.assertEquals(0, reply.rcode());
+        Assert.assertTrue(reply.answers().isEmpty());
+    }
+
+    @Test
     public void aZoneFileIsUsedBeforeTheDatabase() throws Exception {
         served.add("example.com", """
                 $TTL 3600

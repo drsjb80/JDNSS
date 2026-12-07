@@ -1,0 +1,10 @@
+; Reverse zone for 2001:db8::/32.  IPv6 reverse names are the address's 32
+; hex digits, one per label, backwards.
+$TTL 3600
+
+@     IN  SOA  ns1.example.com. hostmaster.example.com. (
+               2026120701 7200 3600 1209600 3600 )
+@     IN  NS   ns1.example.com.
+
+; 2001:db8::1
+1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0  IN  PTR  www.example.com.

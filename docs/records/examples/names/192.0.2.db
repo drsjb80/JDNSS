@@ -1,0 +1,10 @@
+; Reverse zone for 192.0.2.0/24: the name 2.0.192.in-addr.arpa comes from
+; this file's name.  Each PTR turns an address back into a name.
+$TTL 3600
+
+@     IN  SOA  ns1.example.com. hostmaster.example.com. (
+               2026120701 7200 3600 1209600 3600 )
+@     IN  NS   ns1.example.com.
+
+1     IN  PTR  www.example.com.
+53    IN  PTR  ns1.example.com.

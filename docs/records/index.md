@@ -23,9 +23,9 @@ written in a zone file and laid out on the wire, and gives a zone and
 
 Group | Types
 --|--
-Addresses | A, AAAA
-Names and pointers | NS, CNAME, PTR
-The zone itself | SOA
+[Addresses](addresses) | A, AAAA
+[Names and pointers](names) | NS, CNAME, PTR
+[The zone itself](soa) | SOA
 Mail | MX
 Services | SRV
 Text and host information | TXT, HINFO
@@ -33,5 +33,9 @@ Security policy | CAA, TLSA
 DNSSEC | DNSKEY, DS, RRSIG, NSEC, NSEC3, NSEC3PARAM
 EDNS | OPT, which is never in a zone file
 
-The group pages are being written; this list will link to each as it
-arrives.
+The rest of the group pages are being written; this list links to each
+as it arrives.
+
+Every example on these pages is checked: a test
+(`RecordExamplesTest`) serves each page's zone files, asks each `dig`
+question shown, and compares JDNSS's reply with the output on the page.

@@ -17,6 +17,7 @@ import java.util.Map;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class UDPThreadTest {
     private Map<String, Zone> originalZones;
@@ -58,12 +59,29 @@ public class UDPThreadTest {
         DatagramSocket socket = mock(DatagramSocket.class);
         InetAddress address = InetAddress.getLoopbackAddress();
 
-        doThrow(new IOException("send failed")).when(socket).send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
+        IOException failure = new IOException("send failed");
+        doThrow(failure).when(socket).send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
 
-        UDPThread thread = new UDPThread(buildQueryPacket(), socket, 5300, address);
-        thread.run();
-
+        try (CapturedLog log = CapturedLog.start()) {
+            new UDPThread(buildQueryPacket(), socket, 5300, address).run();
+            Assert.assertTrue(log.hasErrorCausedBy(failure));
+        }
         verify(socket).send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
+    }
+
+    @Test
+    public void anAnswerToSendAfterShutdownIsNotAnError() throws Exception {
+        // The server closed its socket while this query was being answered:
+        // nothing is wrong, so nothing should be logged as an error.
+        DatagramSocket socket = mock(DatagramSocket.class);
+        when(socket.isClosed()).thenReturn(true);
+        doThrow(new java.net.SocketException("Socket closed"))
+                .when(socket).send(org.mockito.ArgumentMatchers.any(DatagramPacket.class));
+
+        try (CapturedLog log = CapturedLog.start()) {
+            new UDPThread(buildQueryPacket(), socket, 5300, InetAddress.getLoopbackAddress()).run();
+            Assert.assertFalse(log.hasError(""));
+        }
     }
 
     @Test
@@ -109,7 +127,10 @@ public class UDPThreadTest {
         };
         byte[] packet = buildQueryPacket();
 
-        new UDPThread(packet, socket, 5300, InetAddress.getLoopbackAddress(), broken).run();
+        try (CapturedLog log = CapturedLog.start()) {
+            new UDPThread(packet, socket, 5300, InetAddress.getLoopbackAddress(), broken).run();
+            Assert.assertTrue(log.hasError("Failed to answer a query"));
+        }
 
         ArgumentCaptor<DatagramPacket> captor = ArgumentCaptor.forClass(DatagramPacket.class);
         verify(socket).send(captor.capture());

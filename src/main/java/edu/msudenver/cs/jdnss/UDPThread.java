@@ -91,6 +91,12 @@ class UDPThread implements Runnable
         }
         catch (IOException e)
         {
+            // At shutdown the socket is closed under queries still being
+            // answered; their replies can't go anywhere, and nothing is wrong.
+            if (socket.isClosed()) {
+                logger.debug("Not sending a reply to {}: the server is stopping", address);
+                return;
+            }
             logger.catching(e);
         }
     }

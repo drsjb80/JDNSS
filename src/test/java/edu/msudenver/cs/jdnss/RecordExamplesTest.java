@@ -39,9 +39,18 @@ public class RecordExamplesTest {
             Map.entry("DNSKEY", 48), Map.entry("NSEC3", 50), Map.entry("NSEC3PARAM", 51));
     private static final int TYPE_OPT = 41;
 
-    /** One "$ dig" block from a page: the question, and the lines shown after it. */
-    private record Example(String page, String command, String name, int type, boolean dnssec,
-                           List<String> sections, List<String> expected) { }
+    /**
+     * One "$ dig" block from a page: the question, how it is asked, and the
+     * lines shown after it.  {@code edns} is null for a question without an
+     * OPT record (+noedns).
+     */
+    private record Example(String page, String command, String name, int type,
+                           ServedZones.Edns edns, boolean tcp, boolean retryOverTcp,
+                           boolean comments, List<String> sections, List<String> expected) { }
+
+    // dig's own defaults: EDNS version 0 with a 1232-byte UDP size, as dig
+    // has sent since 9.16, and "recursion desired" set.
+    private static final int DIG_UDP_SIZE = 1232;
 
     @Test
     public void everyExampleOnEveryPageIsWhatJdnssAnswers() throws Exception {
@@ -134,8 +143,8 @@ public class RecordExamplesTest {
     }
 
     /**
-     * Reads "$ dig @127.0.0.1 -p 5300 NAME [TYPE] [+dnssec] +noall +answer ..." or
-     * "$ dig ... -x ADDRESS ...".  Only the dig options the pages use are
+     * Reads "$ dig @127.0.0.1 -p 5300 NAME [TYPE] [options] +noall +answer ..."
+     * or "$ dig ... -x ADDRESS ...".  Only the dig options the pages use are
      * understood; any other is an error, so every example is checked.
      */
     private static Example parse(final String page, final List<String> block) {
@@ -147,7 +156,13 @@ public class RecordExamplesTest {
         int type = TYPES.get("A");
         List<String> sections = new ArrayList<>();
         boolean noall = false;
+        boolean comments = false;
+        boolean useEdns = true;
+        int ednsVersion = 0;
+        int udpSize = DIG_UDP_SIZE;
         boolean dnssec = false;
+        boolean tcp = false;
+        boolean retryOverTcp = true;
 
         for (int i = 0; i < words.size(); i++) {
             String word = words.get(i);
@@ -160,9 +175,26 @@ public class RecordExamplesTest {
                 type = TYPES.get("PTR");
             } else if ("+noall".equals(word)) {
                 noall = true;
+            } else if ("+comments".equals(word)) {
+                // The header, flags and OPT lines; see DigFormat.comments.
+                comments = true;
             } else if ("+dnssec".equals(word)) {
                 // Sets the DO bit: send DNSSEC records too.
                 dnssec = true;
+            } else if ("+noedns".equals(word)) {
+                useEdns = false;
+            } else if (word.startsWith("+edns=")) {
+                ednsVersion = Integer.parseInt(word.substring("+edns=".length()));
+            } else if (word.startsWith("+bufsize=")) {
+                udpSize = Integer.parseInt(word.substring("+bufsize=".length()));
+            } else if ("+noednsneg".equals(word)) {
+                // dig would otherwise ask again with version 0 after BADVERS.
+                continue;
+            } else if ("+tcp".equals(word)) {
+                tcp = true;
+            } else if ("+ignore".equals(word)) {
+                // dig would otherwise ask again over TCP after a truncated reply.
+                retryOverTcp = false;
             } else if (List.of("+answer", "+authority", "+additional").contains(word)) {
                 sections.add(word.substring(1));
             } else if (word.startsWith("+") || word.startsWith("-")) {
@@ -178,21 +210,28 @@ public class RecordExamplesTest {
             }
         }
 
-        if (!noall || sections.isEmpty() || null == name) {
+        if (!noall || (sections.isEmpty() && !comments) || null == name) {
             throw new AssertionError(page + ": an example needs a name, +noall and a section, "
-                    + "such as +answer: " + command);
+                    + "such as +answer or +comments: " + command);
         }
-        return new Example(page, command, name, type, dnssec, sections,
+        ServedZones.Edns edns = useEdns ? new ServedZones.Edns(ednsVersion, udpSize, dnssec) : null;
+        return new Example(page, command, name, type, edns, tcp, retryOverTcp, comments, sections,
                 block.subList(1, block.size()));
     }
 
     // ---- writing a reply the way dig does ----
 
     private static List<String> digOutput(final Example example) throws Exception {
-        DnsMessage reply = example.dnssec()
-                ? ServedZones.askWithDnssec(example.name(), example.type())
-                : ServedZones.ask(example.name(), example.type());
+        DnsMessage reply = ServedZones.ask(example.name(), example.type(), example.edns(), true,
+                !example.tcp());
+        if (reply.isTruncated() && !example.tcp() && example.retryOverTcp()) {
+            // As dig does: ask again over TCP, and show that reply.
+            reply = ServedZones.ask(example.name(), example.type(), example.edns(), true, false);
+        }
         List<String> lines = new ArrayList<>();
+        if (example.comments()) {
+            lines.addAll(DigFormat.comments(reply));
+        }
         // dig prints the sections in this order, whatever order they were asked for in.
         if (example.sections().contains("answer")) {
             lines.addAll(DigFormat.records(reply.answers()));
@@ -213,14 +252,26 @@ public class RecordExamplesTest {
         return lines;
     }
 
+    /*
+    The comment lines checked: the status, the flags, and the OPT record.
+    dig prints others, such as a COOKIE line whose value changes every time,
+    or a warning; a page may show them, but they aren't compared.
+    */
+    private static final List<String> CHECKED_COMMENTS = List.of(";; ->>HEADER<<-", ";; flags:",
+            "; EDNS:");
+
     /**
      * dig lines up columns with tabs, so only the words matter.  dig also
      * breaks long hex and base64 data into pieces; DigFormat.words joins them.
+     * A message's id is different every time, so it is left out.
      */
     private static List<String> normalized(final List<String> lines) {
         List<String> words = new ArrayList<>();
         for (String line : lines) {
-            words.add(DigFormat.words(line));
+            if (line.startsWith(";") && CHECKED_COMMENTS.stream().noneMatch(line::startsWith)) {
+                continue;
+            }
+            words.add(DigFormat.words(line).replaceFirst("id: \\d+", "id: N"));
         }
         return words;
     }

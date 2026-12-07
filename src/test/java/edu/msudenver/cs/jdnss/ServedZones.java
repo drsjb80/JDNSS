@@ -45,11 +45,7 @@ final class ServedZones {
 
     /** Ask one question, as over UDP with no EDNS, and read the reply. */
     static DnsMessage ask(final String name, final int type) throws Exception {
-        byte[] question = new WireBytes().header(0x1234, 0, 1, 0, 0, 0)
-                .name(name).u16(type).u16(1).toByteArray();
-        Query query = new Query(question);
-        query.parseQueries("192.0.2.99");
-        return DnsMessage.parse(new Response(query, true).getBytes());
+        return ask(name, type, null, false, true);
     }
 
     /**
@@ -57,16 +53,33 @@ final class ServedZones {
      * (RFC 6891) whose DO bit asks for the DNSSEC records (RFC 3225).
      */
     static DnsMessage askWithDnssec(final String name, final int type) throws Exception {
+        return ask(name, type, new Edns(0, 1232, true), false, true);
+    }
+
+    /** What goes in the OPT record of a question (RFC 6891 section 6.1.2). */
+    record Edns(int version, int payloadSize, boolean dnssecOk) { }
+
+    /**
+     * Ask one question, with an OPT record if {@code edns} isn't null, and
+     * with "recursion desired" set or not, over UDP (where the reply may be
+     * truncated) or TCP.
+     */
+    static DnsMessage ask(final String name, final int type, final Edns edns,
+                          final boolean recursionDesired, final boolean udp) throws Exception {
         final int typeOpt = 41;
-        final int payloadSize = 1232;
+        final int rd = 0x0100;
         final long doBit = 0x8000;
-        byte[] question = new WireBytes().header(0x1234, 0, 1, 0, 0, 1)
-                .name(name).u16(type).u16(1)
-                .u8(0).u16(typeOpt).u16(payloadSize).u32(doBit).u16(0)
-                .toByteArray();
-        Query query = new Query(question);
+        WireBytes question = new WireBytes()
+                .header(0x1234, recursionDesired ? rd : 0, 1, 0, 0, null == edns ? 0 : 1)
+                .name(name).u16(type).u16(1);
+        if (null != edns) {
+            // The OPT's TTL field: extended RCODE, version, then the flags.
+            long ttl = (long) edns.version() << 16 | (edns.dnssecOk() ? doBit : 0);
+            question.u8(0).u16(typeOpt).u16(edns.payloadSize()).u32(ttl).u16(0);
+        }
+        Query query = new Query(question.toByteArray());
         query.parseQueries("192.0.2.99");
-        return DnsMessage.parse(new Response(query, true).getBytes());
+        return DnsMessage.parse(new Response(query, udp).getBytes());
     }
 
     @SuppressWarnings("unchecked")

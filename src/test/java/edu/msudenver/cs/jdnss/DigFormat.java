@@ -105,6 +105,79 @@ final class DigFormat {
         }
     }
 
+    private static final int TYPE_OPT = 41;
+    private static final Map<Integer, String> RCODE_NAMES = Map.of(
+            0, "NOERROR", 1, "FORMERR", 2, "SERVFAIL", 3, "NXDOMAIN", 4, "NOTIMP",
+            5, "REFUSED", 16, "BADVERS");
+
+    /**
+     * The lines of dig's comments that say how the reply went: its status,
+     * its flags and the number of records in each section, and, if it has
+     * an OPT record, that record's EDNS version, flags and UDP size:
+     *
+     * <pre>
+     * ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 4660
+     * ;; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 1, ADDITIONAL: 2
+     * ; EDNS: version: 0, flags: do; udp: 1232
+     * </pre>
+     */
+    static List<String> comments(final DnsMessage reply) {
+        DnsMessage.WireRecord opt = null;
+        for (DnsMessage.WireRecord record : reply.additionals()) {
+            if (TYPE_OPT == record.type()) {
+                opt = record;
+            }
+        }
+
+        // An OPT record's TTL is the extended RCODE (the RCODE's upper 8
+        // bits), the version, then the flags, of which DO is the top one
+        // (RFC 6891 section 6.1.3).
+        int rcode = reply.rcode();
+        if (null != opt) {
+            rcode |= (int) (opt.ttl() >>> 24) << 4;
+        }
+
+        List<String> lines = new ArrayList<>();
+        lines.add(";; ->>HEADER<<- opcode: QUERY, status: "
+                + RCODE_NAMES.getOrDefault(rcode, "RESERVED" + rcode) + ", id: " + reply.id());
+        lines.add(";; flags:" + headerFlags(reply) + "; QUERY: " + reply.questions().size()
+                + ", ANSWER: " + reply.answers().size() + ", AUTHORITY: "
+                + reply.authorities().size() + ", ADDITIONAL: " + reply.additionals().size());
+        if (null != opt) {
+            boolean dnssecOk = 0 != (opt.ttl() & 0x8000);
+            lines.add("; EDNS: version: " + ((opt.ttl() >>> 16) & 0xff) + ", flags:"
+                    + (dnssecOk ? " do" : "") + "; udp: " + opt.rrclass());
+        }
+        return lines;
+    }
+
+    /** In dig's order, each with a space before it. */
+    private static String headerFlags(final DnsMessage reply) {
+        StringBuilder flags = new StringBuilder();
+        if (reply.isResponse()) {
+            flags.append(" qr");
+        }
+        if (reply.isAuthoritative()) {
+            flags.append(" aa");
+        }
+        if (reply.isTruncated()) {
+            flags.append(" tc");
+        }
+        if (reply.isRecursionDesired()) {
+            flags.append(" rd");
+        }
+        if (reply.isRecursionAvailable()) {
+            flags.append(" ra");
+        }
+        if (reply.isAuthenticatedData()) {
+            flags.append(" ad");
+        }
+        if (reply.isCheckingDisabled()) {
+            flags.append(" cd");
+        }
+        return flags.toString();
+    }
+
     /** A name with its final dot, as dig shows it: "www.example.com.". */
     static String name(final byte[] wire) {
         String text = WireNames.toText(wire);

@@ -23,8 +23,12 @@ final class NSECRecordParser implements RecordParser {
             a = parser.getNextToken();
         }
 
+        // The word that ended the list of types: ")", or the start of the
+        // next record, which is put back for it.
         if (paren) {
-            parser.getRightParen();
+            parser.ensureToken(a, RRCode.RPAREN, "right paren");
+        } else {
+            parser.pushBack();
         }
 
         context.getZone().add(context.getCurrentName(), new NSECRR(context.getCurrentName(), context.getCurrentTTL(), nextDomainName,

@@ -9,19 +9,11 @@ final class DNSKEYRecordParser implements RecordParser {
             throw new RuntimeException("DNSKEY protocol must be 3");
         }
         final int algorithm = parser.getInt("algorithm");
-        parser.getLeftParen();
-
-        final StringBuilder publicKeyBuilder = new StringBuilder();
-        parser.setInBase64(true);
-        RRCode tok;
-        while ((tok = parser.getNextToken()) == RRCode.BASE64) {
-            publicKeyBuilder.append(parser.getStringValue());
-        }
-        parser.setInBase64(false);
-        parser.ensureToken(tok, RRCode.RPAREN, "right paren");
+        final boolean inParentheses = parser.optionalLeftParen();
+        final String publicKey = parser.getBase64(inParentheses);
 
         context.getZone().add(context.getCurrentName(),
             new DNSKEYRR(context.getCurrentName(), context.getCurrentTTL(), flags, protocol,
-                algorithm, publicKeyBuilder.toString()));
+                algorithm, publicKey));
     }
 }

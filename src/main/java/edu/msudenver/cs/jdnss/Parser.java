@@ -62,7 +62,9 @@ class Parser {
     private static final Pattern HEX_PATTERN = Pattern.compile("[0-9A-Fa-f]+");
     private static final Pattern FQDN_PATTERN = Pattern.compile("([-a-zA-Z0-9_]+\\.)+");
     private static final Pattern PQDN_PATTERN = Pattern.compile("[-a-zA-Z0-9_]+(\\.[-a-zA-Z0-9_]+)*");
-    private static final Pattern BASE64_PATTERN = Pattern.compile("^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$");
+    // One piece of base64: keys and signatures are broken into pieces at any
+    // point, so only the pieces joined together must be whole base64.
+    private static final Pattern BASE64_PATTERN = Pattern.compile("[A-Za-z0-9+/]+={0,2}");
 
     static final int MAX_INCLUDE_DEPTH = 32;
 
@@ -774,6 +776,73 @@ class Parser {
     void getLeftParen() {
         RRCode token = getNextToken();
         ensureToken(token, RRCode.LPAREN, "left paren");
+    }
+
+    /**
+     * Parentheses only let a record go on over several lines (RFC 1035
+     * section 5.1), so they may or may not be there.  Reads a "(" if there
+     * is one, and says whether there was.
+     */
+    /** Read the last word again, for the next record. */
+    void pushBack() {
+        st.pushBack();
+    }
+
+    boolean optionalLeftParen() {
+        if (RRCode.LPAREN == getNextToken()) {
+            return true;
+        }
+        st.pushBack();
+        return false;
+    }
+
+    /**
+     * The base64 words that end a DNSKEY or RRSIG record, joined.  With
+     * parentheses they end at the ")"; without, at the first word that
+     * isn't base64, which is pushed back for the next record.
+     */
+    String getBase64(final boolean inParentheses) {
+        if (!inParentheses) {
+            return getBase64ToEndOfLine();
+        }
+        final StringBuilder base64 = new StringBuilder();
+        setInBase64(true);
+        RRCode token;
+        while (RRCode.BASE64 == (token = getNextToken())) {
+            base64.append(stringValue);
+        }
+        setInBase64(false);
+        ensureToken(token, RRCode.RPAREN, "right paren");
+        return base64.toString();
+    }
+
+    /*
+    Without parentheses a record ends with its line.  That matters here,
+    since the next line may start with a name such as "www", which is also
+    good base64.  So for once the tokenizer reports the ends of lines.
+    */
+    private String getBase64ToEndOfLine() {
+        final StringBuilder base64 = new StringBuilder();
+        st.eolIsSignificant(true);
+        try {
+            int raw;
+            while (StreamTokenizer.TT_WORD == (raw = getOneWord())) {
+                base64.append(st.sval);
+            }
+            if (StreamTokenizer.TT_EOL != raw) {
+                st.pushBack();
+            }
+        } finally {
+            st.eolIsSignificant(false);
+        }
+        return base64.toString();
+    }
+
+    /** The ")" that ends a record begun with "(", if it was. */
+    void endParentheses(final boolean inParentheses) {
+        if (inParentheses) {
+            getRightParen();
+        }
     }
 
     void getRightParen() {

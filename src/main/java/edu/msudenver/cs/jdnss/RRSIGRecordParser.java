@@ -12,26 +12,18 @@ final class RRSIGRecordParser implements RecordParser {
         final int labels = parser.getInt("labels");
         final int originalTTL = parser.getInt("original TTL");
 
-        parser.getLeftParen();
+        final boolean inParentheses = parser.optionalLeftParen();
 
         final int expiration = parser.getDate();
         final int inception = parser.getDate();
         final int keyTag = parser.getInt("key tag");
         final String signersName = parser.getDomain();
 
-        final StringBuilder signatureBuilder = new StringBuilder();
-        RRCode tok;
-
-        parser.setInBase64(true);
-        while ((tok = parser.getNextToken()) == RRCode.BASE64) {
-            signatureBuilder.append(parser.getStringValue());
-        }
-        parser.setInBase64(false);
-        parser.ensureToken(tok, RRCode.RPAREN, "right paren");
+        final String signature = parser.getBase64(inParentheses);
 
         final RRSIG d = new RRSIG(context.getCurrentName(), context.getCurrentTTL(), typeCovered,
                 algorithm, labels, originalTTL, expiration, inception,
-                keyTag, signersName, signatureBuilder.toString());
+                keyTag, signersName, signature);
         context.getZone().add(context.getCurrentName(), d);
     }
 }

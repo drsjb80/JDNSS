@@ -10,13 +10,10 @@ import java.util.Map;
 
 public class JDNSSTest {
     private Map<String, Zone> originalZones;
-    private Object originalDbConnection;
 
     @Before
     public void setUp() throws Exception {
         originalZones = new HashMap<>(getBindZones());
-        originalDbConnection = getDbConnection();
-        setDbConnection(null);
     }
 
     @org.junit.After
@@ -24,7 +21,6 @@ public class JDNSSTest {
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.putAll(originalZones);
-        setDbConnection(originalDbConnection);
     }
 
     @Test
@@ -85,65 +81,10 @@ public class JDNSSTest {
         Assert.assertThrows(AssertionError.class, () -> JDNSS.getZone("www.test.com"));
     }
 
-    @Test
-    public void getZoneUsesDbConnectionWhenNoBindMatch() throws Exception {
-        Map<String, Zone> liveZones = getBindZones();
-        liveZones.clear();
-        liveZones.put("example.org", new BindZone("example.org"));
-
-        setDbConnection(new FakeDbConnection(false));
-
-        Zone result = JDNSS.getZone("www.test.com");
-        Assert.assertTrue(result instanceof DBZone);
-        Assert.assertEquals("test.com", result.getName());
-    }
-
-    @Test
-    public void getZoneFallsBackToBindZoneWhenDbReturnsEmpty() throws Exception {
-        Map<String, Zone> liveZones = getBindZones();
-        liveZones.clear();
-        liveZones.put("example.org", new BindZone("example.org"));
-
-        setDbConnection(new FakeDbConnection(true));
-
-        Zone result = JDNSS.getZone("www.test.com");
-        Assert.assertTrue(result instanceof BindZone);
-        Assert.assertTrue(result.isEmpty());
-    }
-
     @SuppressWarnings("unchecked")
     private static Map<String, Zone> getBindZones() throws Exception {
         Field bindZonesField = JDNSS.class.getDeclaredField("bindZones");
         bindZonesField.setAccessible(true);
         return (Map<String, Zone>) bindZonesField.get(null);
-    }
-
-    private static Object getDbConnection() throws Exception {
-        Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");
-        dbConnectionField.setAccessible(true);
-        return dbConnectionField.get(null);
-    }
-
-    private static void setDbConnection(final Object dbConnectionValue) throws Exception {
-        Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");
-        dbConnectionField.setAccessible(true);
-        dbConnectionField.set(null, dbConnectionValue);
-    }
-
-    private static final class FakeDbConnection extends DBConnection {
-        private final boolean empty;
-
-        FakeDbConnection(final boolean empty) throws ClassNotFoundException {
-            super("java.lang.String", "", "", "");
-            this.empty = empty;
-        }
-
-        @Override
-        DBZone getZone(final String name) {
-            if (empty) {
-                return new DBZone();
-            }
-            return new DBZone("test.com", 0, this);
-        }
     }
 }

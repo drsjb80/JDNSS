@@ -22,11 +22,6 @@ class JdnssArgs {
     int backlog = 4;
     JDNSSLogLevels logLevel = JDNSSLogLevels.ERROR;
 
-    String DBClass;
-    String DBURL;
-    String DBUser;
-    String DBPass;
-
     String serverSecret;
 
     String keystoreFile;

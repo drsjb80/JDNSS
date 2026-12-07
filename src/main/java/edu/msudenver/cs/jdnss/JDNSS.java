@@ -14,7 +14,6 @@ import java.util.Map;
 
 class JDNSS {
     static final Logger logger = LogManager.getLogger("JDNSS");
-    private static DBConnection DBConnection;
 
     static {
         ClassLoader.getSystemClassLoader().setDefaultAssertionStatus(true);
@@ -46,7 +45,7 @@ class JDNSS {
     }
 
     static boolean hasConfiguredZoneSource() {
-        return bindZones.size() != 0 || DBConnection != null;
+        return bindZones.size() != 0;
     }
 
     /** The command line as JCLO reads it; ServerSettings.fromMutable checks and finishes it. */
@@ -69,13 +68,6 @@ class JDNSS {
         String longest = Utils.findLongest(bindZones.keySet(), name);
 
         if (longest == null) {
-            if (DBConnection != null) {
-                DBZone d = DBConnection.getZone(name);
-                if (d.isEmpty()) {
-                    return new BindZone();
-                }
-                return d;
-            }
             return new BindZone();
         }
 
@@ -175,16 +167,11 @@ class JDNSS {
         }
     }
 
-    /** Connects to the zone database, if there is one, and reads the zone files. */
+    /** Reads the zone files. */
     static void loadZones(final ServerSettings settings)
-            throws UnsupportedEncodingException, ClassNotFoundException {
+            throws UnsupportedEncodingException {
         logger.traceEntry();
         logger.info("Starting JDNSS version " + new Version().getVersion());
-
-        if (settings.dbClass() != null && settings.dbUrl() != null) {
-            DBConnection = new DBConnection(settings.dbClass(), settings.dbUrl(),
-                    settings.dbUser(), settings.dbPass().value());
-        }
 
         loadAdditionalZones(settings.zoneFiles(), settings.dnssecValidationEnabled());
     }
@@ -192,7 +179,7 @@ class JDNSS {
     /**
      * The main driver for the server; creates threads for TCP and UDP.
      */
-    public static void main(String[] args) throws UnsupportedEncodingException, ClassNotFoundException {
+    public static void main(String[] args) throws UnsupportedEncodingException {
         final JdnssArgs parsed = parseCommandLineArgs(args);
 
         if (parsed.help) {

@@ -50,7 +50,6 @@ Option | Use
 `--debugSSL` | Log the TLS handshake, to see why a client can't connect.
 `--serverSecret` | The secret for [DNS cookies](#dns-cookies), at least 16 characters. Without one, or with a shorter one, a random secret is made at startup.
 `--dnssecValidationEnabled`, `--dnssecRefuseUnsigned` | Check the signatures of signed zones as answers are sent, and refuse unsigned ones. See [DNSSEC](../records/dnssec#checking-signatures-in-jdnss).
-`--DBClass`, `--DBURL`, `--DBUser`, `--DBPass` | Read zones from a database over JDBC instead of files: the JDBC driver class, the database URL, and the login.
 `--once` | Answer one query, then stop. Handy in tests.
 `--logLevel=ERROR` | How much to log: `OFF`, `FATAL`, `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE` or `ALL`.
 `--help`, `--version` | Show the options, or the version, and stop.

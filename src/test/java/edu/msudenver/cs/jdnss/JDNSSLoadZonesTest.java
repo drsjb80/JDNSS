@@ -15,15 +15,11 @@ import java.util.Map;
 /** JDNSS.loadZones: reading the zone files the settings name. */
 public class JDNSSLoadZonesTest {
     private Map<String, Zone> originalZones;
-    private Object originalDbConnection;
 
     @Before
     public void setUp() throws Exception {
         originalZones = new HashMap<>(getBindZones());
-        originalDbConnection = getDbConnection();
-
         getBindZones().clear();
-        setDbConnection(null);
     }
 
     @After
@@ -31,8 +27,6 @@ public class JDNSSLoadZonesTest {
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.putAll(originalZones);
-
-        setDbConnection(originalDbConnection);
     }
 
     /** Settings that serve just these zone files. */
@@ -102,17 +96,5 @@ public class JDNSSLoadZonesTest {
         Field bindZonesField = JDNSS.class.getDeclaredField("bindZones");
         bindZonesField.setAccessible(true);
         return (Map<String, Zone>) bindZonesField.get(null);
-    }
-
-    private static Object getDbConnection() throws Exception {
-        Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");
-        dbConnectionField.setAccessible(true);
-        return dbConnectionField.get(null);
-    }
-
-    private static void setDbConnection(final Object dbConnectionValue) throws Exception {
-        Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");
-        dbConnectionField.setAccessible(true);
-        dbConnectionField.set(null, dbConnectionValue);
     }
 }

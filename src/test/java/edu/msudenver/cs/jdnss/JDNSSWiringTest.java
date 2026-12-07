@@ -14,12 +14,10 @@ import java.util.Map;
 
 public class JDNSSWiringTest {
     private Map<String, Zone> originalZones;
-    private Object originalDbConnection;
 
     @Before
     public void setUp() throws Exception {
         originalZones = new HashMap<>(getBindZones());
-        originalDbConnection = getDbConnection();
     }
 
     @After
@@ -27,8 +25,6 @@ public class JDNSSWiringTest {
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.putAll(originalZones);
-
-        setDbConnection(originalDbConnection);
     }
 
     private static List<String> listenersFor(final String... commandLine) {
@@ -88,16 +84,6 @@ public class JDNSSWiringTest {
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.put("test.com", new BindZone("test.com"));
-        setDbConnection(null);
-
-        Assert.assertTrue(JDNSS.hasConfiguredZoneSource());
-    }
-
-    @Test
-    public void hasConfiguredZoneSourceTrueWhenDbConnectionPresent() throws Exception {
-        Map<String, Zone> liveZones = getBindZones();
-        liveZones.clear();
-        setDbConnection(new DBConnection("java.lang.String", "", "", ""));
 
         Assert.assertTrue(JDNSS.hasConfiguredZoneSource());
     }
@@ -106,7 +92,6 @@ public class JDNSSWiringTest {
     public void hasConfiguredZoneSourceFalseWhenNoSourcesPresent() throws Exception {
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
-        setDbConnection(null);
 
         Assert.assertFalse(JDNSS.hasConfiguredZoneSource());
     }
@@ -116,19 +101,5 @@ public class JDNSSWiringTest {
         Field bindZonesField = JDNSS.class.getDeclaredField("bindZones");
         bindZonesField.setAccessible(true);
         return (Map<String, Zone>) bindZonesField.get(null);
-    }
-
-    private static Object getDbConnection() throws Exception {
-        Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");
-        dbConnectionField.setAccessible(true);
-        return dbConnectionField.get(null);
-    }
-
-
-
-    private static void setDbConnection(final Object dbConnectionValue) throws Exception {
-        Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");
-        dbConnectionField.setAccessible(true);
-        dbConnectionField.set(null, dbConnectionValue);
     }
 }

@@ -53,21 +53,6 @@ class Response {
     private final Query query;
     private final OPTRR optRecord;
     private final byte[] reply;
-    private static final Set<RRCode> DATA_RR_TYPES = EnumSet.of(
-            RRCode.A,
-            RRCode.NS,
-            RRCode.CNAME,
-            RRCode.SOA,
-            RRCode.PTR,
-            RRCode.HINFO,
-            RRCode.MX,
-            RRCode.TXT,
-            RRCode.AAAA,
-            RRCode.DNSKEY,
-            RRCode.RRSIG,
-            RRCode.NSEC,
-            RRCode.NSEC3,
-            RRCode.NSEC3PARAM);
 
     // Enough for any real chain of CNAMEs, and a stop for a loop of them.
     private static final int MAX_CNAME_CHAIN = 8;
@@ -668,12 +653,7 @@ class Response {
     }
 
     private boolean nameHasAnyRecords(final String name) {
-        for (RRCode rrCode : DATA_RR_TYPES) {
-            if (!zone.get(rrCode, name).isEmpty()) {
-                return true;
-            }
-        }
-        return false;
+        return zone.exists(name);
     }
 
     private void maybeAddNsecRecord(final String name) {

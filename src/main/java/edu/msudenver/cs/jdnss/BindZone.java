@@ -29,6 +29,25 @@ class BindZone extends Zone {
 
     @Override boolean isEmpty() { return this.name == null; }
 
+    /**
+     * A name exists if it has records of any type, or if a name below it
+     * does: _udp.example.com has no records of its own, but exists when
+     * _sip._udp.example.com does (an "empty non-terminal", RFC 8020).
+     */
+    @Override
+    boolean exists(final String name) {
+        final String key = keyFor(name);
+        final String below = "." + key;
+        for (Map<String, List<RR>> table : tableOfTables.values()) {
+            for (String owner : table.keySet()) {
+                if (owner.equals(key) || owner.endsWith(below)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     BindZone(final String name) {
         this.name = name;
 

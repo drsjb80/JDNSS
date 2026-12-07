@@ -10,6 +10,7 @@ import java.util.List;
 
 /** Answers about services: SRV records, and the names they live under. */
 public class ServiceAnswersTest {
+    private static final int TYPE_A = 1;
     private static final int TYPE_SRV = 33;
 
     private ServedZones served;
@@ -56,5 +57,30 @@ public class ServiceAnswersTest {
 
         Assert.assertTrue(additionals.toString(), additionals.contains("sip1.example.com 1"));
         Assert.assertTrue(additionals.toString(), additionals.contains("sip2.example.com 1"));
+    }
+
+    @Test
+    public void aNameWithOnlySrvRecordsExists() throws Exception {
+        // So a question for another type is "no data", not "no such name".
+        DnsMessage reply = ServedZones.ask("_sip._udp.example.com", TYPE_A);
+
+        Assert.assertEquals(0, reply.rcode());
+        Assert.assertTrue(reply.answers().isEmpty());
+    }
+
+    @Test
+    public void aNameWithNamesBelowItExists() throws Exception {
+        // RFC 8020: _udp.example.com has no records of its own, but
+        // _sip._udp.example.com is below it, so it exists.
+        DnsMessage reply = ServedZones.ask("_udp.example.com", TYPE_SRV);
+
+        Assert.assertEquals(0, reply.rcode());
+        Assert.assertEquals(1, reply.authorities().size());
+    }
+
+    @Test
+    public void aNameWithNothingBelowItStillDoesNotExist() throws Exception {
+        Assert.assertEquals(ErrorCodes.NAMEERROR.getCode(),
+                ServedZones.ask("_tcp.example.com", TYPE_SRV).rcode());
     }
 }

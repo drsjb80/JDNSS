@@ -26,8 +26,8 @@ Group | Types
 [Addresses](addresses) | A, AAAA
 [Names and pointers](names) | NS, CNAME, PTR
 [The zone itself](soa) | SOA
-Mail | MX
-Services | SRV
+[Mail](mx) | MX
+[Services](srv) | SRV
 Text and host information | TXT, HINFO
 Security policy | CAA, TLSA
 DNSSEC | DNSKEY, DS, RRSIG, NSEC, NSEC3, NSEC3PARAM

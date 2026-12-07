@@ -20,7 +20,8 @@ final class DigFormat {
             Map.entry(12, "PTR"), Map.entry(13, "HINFO"), Map.entry(15, "MX"),
             Map.entry(16, "TXT"), Map.entry(28, "AAAA"), Map.entry(33, "SRV"),
             Map.entry(52, "TLSA"), Map.entry(257, "CAA"), Map.entry(43, "DS"),
-            Map.entry(46, "RRSIG"), Map.entry(47, "NSEC"), Map.entry(48, "DNSKEY"));
+            Map.entry(46, "RRSIG"), Map.entry(47, "NSEC"), Map.entry(48, "DNSKEY"),
+            Map.entry(50, "NSEC3"), Map.entry(51, "NSEC3PARAM"));
     private static final int IPV6_GROUPS = 8;
 
     /*
@@ -95,6 +96,10 @@ final class DigFormat {
                 return rrsig(rdata);
             case "NSEC":
                 return nsec(rdata);
+            case "NSEC3":
+                return nsec3(rdata);
+            case "NSEC3PARAM":
+                return nsec3Parameters(rdata);
             default:
                 throw new IllegalArgumentException(type);
         }
@@ -170,8 +175,12 @@ final class DigFormat {
      */
     private static String nsec(final byte[] rdata) {
         WireNames.NameRead next = readName(rdata, 0);
-        StringBuilder text = new StringBuilder(name(next.wire()));
-        int at = next.next();
+        return name(next.wire()) + types(rdata, next.next());
+    }
+
+    private static String types(final byte[] rdata, final int from) {
+        StringBuilder text = new StringBuilder();
+        int at = from;
         while (at < rdata.length) {
             int window = rdata[at] & 0xff;
             int length = rdata[at + 1] & 0xff;
@@ -183,6 +192,26 @@ final class DigFormat {
             at += 2 + length;
         }
         return text.toString();
+    }
+
+    /**
+     * Algorithm, flags, iterations and salt, as for NSEC3PARAM; then the next
+     * hashed name in base32hex, and the types (RFC 5155 section 3.3).
+     */
+    private static String nsec3(final byte[] rdata) {
+        int saltLength = rdata[4] & 0xff;
+        int hashAt = 5 + saltLength;
+        int hashLength = rdata[hashAt] & 0xff;
+        byte[] hash = Arrays.copyOfRange(rdata, hashAt + 1, hashAt + 1 + hashLength);
+        return nsec3Parameters(Arrays.copyOf(rdata, hashAt)) + " " + Base32Hex.encode(hash)
+                + types(rdata, hashAt + 1 + hashLength);
+    }
+
+    /** Algorithm, flags, iterations, then the salt in hex, or "-" for none (section 4.3). */
+    private static String nsec3Parameters(final byte[] rdata) {
+        int saltLength = rdata[4] & 0xff;
+        String salt = 0 == saltLength ? "-" : hex(Arrays.copyOfRange(rdata, 5, 5 + saltLength), 0);
+        return (rdata[0] & 0xff) + " " + (rdata[1] & 0xff) + " " + u16(rdata, 2) + " " + salt;
     }
 
     /** A type's name, or "TYPE" and its number for one this doesn't know (RFC 3597). */

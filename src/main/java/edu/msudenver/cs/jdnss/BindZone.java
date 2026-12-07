@@ -89,8 +89,8 @@ class BindZone extends Zone {
     private String dumphash(final Map<String, List<RR>> h) {
         String s = "";
 
-        for (String foo : h.keySet()) {
-            s += foo + ": " + h.get(foo) + " ";
+        for (Map.Entry<String, List<RR>> entry : h.entrySet()) {
+            s += entry.getKey() + ": " + entry.getValue() + " ";
         }
 
         return s;
@@ -104,8 +104,8 @@ class BindZone extends Zone {
     public String toString() {
         String s = "---- Zone " + name + " -----" + '\n';
 
-        for (RRCode i : tableOfTables.keySet()) {
-            s += i.toString() + ": " + dumphash(tableOfTables.get(i)) + "\n";
+        for (Map.Entry<RRCode, Map<String, List<RR>>> entry : tableOfTables.entrySet()) {
+            s += entry.getKey() + ": " + dumphash(entry.getValue()) + "\n";
         }
 
         s += "--------";

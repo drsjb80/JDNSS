@@ -123,7 +123,9 @@ class DBConnection {
     private RR addRR(final RRCode type, final String name, final ResultSet rs) throws SQLException {
         final String dbname = rs.getString("name");
         final String dbcontent = rs.getString("content");
-        final int dbttl = rs.getInt("ttl");
+        // A NULL TTL reads as 0, which is a real TTL; mark it as missing.
+        final int ttlColumn = rs.getInt("ttl");
+        final int dbttl = rs.wasNull() ? RR.NO_TTL : ttlColumn;
         final int dbprio = rs.getInt("prio");
 
         switch (type) {

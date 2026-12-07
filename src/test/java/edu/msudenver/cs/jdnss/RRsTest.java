@@ -362,22 +362,29 @@ public class RRsTest
         Assert.assertTrue(empty.isEmpty());
     }
 
-    @Test
-    public void rrGetBytesUsesTtlMinimumWhenRecordTtlIsZero() {
-        QRR qrr = new QRR("test.com", RRCode.A);
-
-        byte[] rrBytes = qrr.getBytes("test.com", 1234);
-
-        Assert.assertEquals(0x04, rrBytes[0]);
-        Assert.assertEquals(0x00, rrBytes[rrBytes.length - 2]);
-        Assert.assertEquals(0x00, rrBytes[rrBytes.length - 1]);
-
-        int ttlOffset = DnsNameCodec.convertString("test.com").length + 4;
-        int ttl = ((rrBytes[ttlOffset] & 0xff) << 24)
+    private static int ttlOnTheWire(final byte[] rrBytes, final String name) {
+        int ttlOffset = DnsNameCodec.convertString(name).length + 4;
+        return ((rrBytes[ttlOffset] & 0xff) << 24)
                 | ((rrBytes[ttlOffset + 1] & 0xff) << 16)
                 | ((rrBytes[ttlOffset + 2] & 0xff) << 8)
                 | (rrBytes[ttlOffset + 3] & 0xff);
-        Assert.assertEquals(1234, ttl);
+    }
+
+    @Test
+    public void aRecordWithNoTtlIsSentWithTheMinimum() {
+        // A database row may leave its TTL out.
+        ARR a = new ARR("test.com", RR.NO_TTL, "192.0.2.1");
+
+        Assert.assertEquals(1234, ttlOnTheWire(a.getBytes("test.com", 1234), "test.com"));
+    }
+
+    @Test
+    public void aTtlOfZeroIsSentAsZero() {
+        // RFC 2181 section 8: zero means "don't cache", as BIND gives
+        // NSEC3PARAM records.
+        ARR a = new ARR("test.com", 0, "192.0.2.1");
+
+        Assert.assertEquals(0, ttlOnTheWire(a.getBytes("test.com", 1234), "test.com"));
     }
 
     @Test

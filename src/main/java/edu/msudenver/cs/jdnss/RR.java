@@ -38,6 +38,13 @@ abstract class RR {
     @Getter final int rrclass = 1;
     @Getter final int ttl;
 
+    /**
+     * A record whose TTL wasn't given, as a database row may leave it out:
+     * it goes out with the zone's minimum.  Zero is a TTL like any other,
+     * meaning "don't cache" (RFC 2181 section 8).
+     */
+    static final int NO_TTL = -1;
+
     boolean isEmpty() { return false; }
 
     RR(final String name, final RRCode type, final int ttl) {
@@ -60,7 +67,7 @@ abstract class RR {
      * @return the resource record to put in the response
      */
     public byte[] getBytes(final String question, final int TTLminimum) {
-        return getBytesWithTtl(question, ttl == 0 ? TTLminimum : ttl);
+        return getBytesWithTtl(question, ttl == NO_TTL ? TTLminimum : ttl);
     }
 
     /** The record as it goes on the wire, with the given TTL. */

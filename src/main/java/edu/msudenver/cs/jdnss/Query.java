@@ -52,7 +52,8 @@ final class Query {
     private static final int OPT_TYPE_CODE = 41;
     private static final int OPCODE_QUERY = 0;
 
-    @Getter private final Header header;
+    // Problems found while parsing make a new header with their RCODE.
+    @Getter private Header header;
     @Getter private final byte[] buffer;
     @Getter private Question[] queries = new Question[0];
     @Getter private OPTRR optrr;
@@ -70,8 +71,8 @@ final class Query {
             throw new IllegalArgumentException("packet shorter than a DNS header");
         }
         this.buffer = buffer;
-        this.header = new Header(buffer);
-        if (header.isQR()) {
+        this.header = Header.parse(buffer);
+        if (header.response()) {
             throw new IllegalArgumentException("packet is a response, not a query");
         }
     }
@@ -93,7 +94,7 @@ final class Query {
             message = DnsMessage.parse(buffer);
         } catch (MalformedMessageException e) {
             logger.debug("Malformed request: {}", e.getMessage());
-            header.markFormatError();
+            header = header.withRcode(ErrorCodes.FORMERROR);
             return;
         }
 
@@ -116,9 +117,9 @@ final class Query {
         */
 
         int location = DNS_HEADER_LENGTH;
-        queries = new Question[header.getNumQuestions()];
+        queries = new Question[header.numQuestions()];
 
-        for (int i = 0; i < header.getNumQuestions(); i++) {
+        for (int i = 0; i < header.numQuestions(); i++) {
             location = parseQuestion(location, i);
         }
 
@@ -137,23 +138,23 @@ final class Query {
 
         // Only standard queries are supported; NOTIFY, UPDATE and the
         // rest get NOTIMP, with their question echoed.
-        if (header.getOpcode() != OPCODE_QUERY) {
-            header.markNotImplemented();
+        if (header.opcode() != OPCODE_QUERY) {
+            header = header.withRcode(ErrorCodes.NOTIMPL);
             return;
         }
 
         // A query carries no answer or authority records.
         if (!message.answers().isEmpty() || !message.authorities().isEmpty()) {
-            header.markFormatError();
+            header = header.withRcode(ErrorCodes.FORMERROR);
             return;
         }
 
         // RFC 9619: and no more than one question.  A reply has one RCODE
         // and one AA bit, so it can't answer two, and it must not carry
         // more than one question, so none are echoed.
-        if (header.getNumQuestions() > 1) {
+        if (header.numQuestions() > 1) {
             queries = new Question[0];
-            header.markFormatError();
+            header = header.withRcode(ErrorCodes.FORMERROR);
             return;
         }
 
@@ -162,8 +163,8 @@ final class Query {
         // No question at all is a format error, except for a query that
         // only asks for a server cookie (RFC 7873 section 5.4, above).
         // A malformed cookie has already been marked FORMERR.
-        if (header.getNumQuestions() == 0 && !isCookieOnly()) {
-            header.markFormatError();
+        if (header.numQuestions() == 0 && !isCookieOnly()) {
+            header = header.withRcode(ErrorCodes.FORMERROR);
         }
     }
 
@@ -203,7 +204,7 @@ final class Query {
             // MUST be the only OPT RR in that message.  Its owner is
             // always the root, the one-byte name 0.
             if (optrr != null || record.name().length != 1) {
-                header.markFormatError();
+                header = header.withRcode(ErrorCodes.FORMERROR);
                 return;
             }
 
@@ -211,7 +212,7 @@ final class Query {
                 this.optrr = OPTRR.parse(record.toBytes());
             } catch (IllegalArgumentException e) {
                 logger.debug("Malformed OPT record: {}", e.getMessage());
-                header.markFormatError();
+                header = header.withRcode(ErrorCodes.FORMERROR);
                 return;
             }
 
@@ -223,7 +224,7 @@ final class Query {
         //process and transform? optrr for a resonse
         // need to set the RCODE in header for the response needs to be FORMERR
         if(optrr.hasFormErr()){
-            header.markFormatError();
+            header = header.withRcode(ErrorCodes.FORMERROR);
             return;
         }
 

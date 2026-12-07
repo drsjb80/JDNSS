@@ -32,21 +32,21 @@ public class HeaderTest {
                 0, 0        // Additionals
         };
 
-        Header header = new Header(one);
-        Assert.assertEquals(1, header.getId());
+        Header header = Header.parse(one);
+        Assert.assertEquals(1, header.id());
 
-        Assert.assertFalse(header.isQR());
-        Assert.assertEquals(0, header.getOpcode());
-        Assert.assertFalse(header.isAA());
-        Assert.assertFalse(header.isTC());
-        Assert.assertFalse(header.isRD());
-        Assert.assertFalse(header.isRA());
-        Assert.assertEquals(0, header.getRcode());
+        Assert.assertFalse(header.response());
+        Assert.assertEquals(0, header.opcode());
+        Assert.assertFalse(header.authoritative());
+        Assert.assertFalse(header.truncated());
+        Assert.assertFalse(header.recursionDesired());
+        Assert.assertFalse(header.recursionAvailable());
+        Assert.assertEquals(0, header.rcode());
 
-        Assert.assertEquals(1, header.getNumQuestions());
-        Assert.assertEquals(0, header.getNumAnswers());
-        Assert.assertEquals(0, header.getNumAuthorities());
-        Assert.assertEquals(0, header.getNumAdditionals());
+        Assert.assertEquals(1, header.numQuestions());
+        Assert.assertEquals(0, header.numAnswers());
+        Assert.assertEquals(0, header.numAuthorities());
+        Assert.assertEquals(0, header.numAdditionals());
     }
 
     /*
@@ -66,59 +66,56 @@ public class HeaderTest {
                 0, 0,       // Authorities
                 0, 0        // Additionals
         };
-        return new Header(one);
+        return Header.parse(one);
     }
 
     @Test
     public void noQueries() {
-        Assert.assertEquals(0, headerWith(0, 0, 0, 0).getNumQuestions());
+        Assert.assertEquals(0, headerWith(0, 0, 0, 0).numQuestions());
     }
 
     @Test
     public void sendAnswers() {
-        Assert.assertEquals(1, headerWith(0, 0, 1, 1).getNumAnswers());
+        Assert.assertEquals(1, headerWith(0, 0, 1, 1).numAnswers());
     }
 
     @Test
     public void badAA() {
-        Assert.assertTrue(headerWith(4, 0, 1, 0).isAA());
+        Assert.assertTrue(headerWith(4, 0, 1, 0).authoritative());
     }
 
     @Test
     public void badTC() {
-        Assert.assertTrue(headerWith(2, 0, 1, 0).isTC());
+        Assert.assertTrue(headerWith(2, 0, 1, 0).truncated());
     }
 
     @Test
     public void badRA() {
-        Assert.assertTrue(headerWith(0, 128, 1, 0).isRA());
+        Assert.assertTrue(headerWith(0, 128, 1, 0).recursionAvailable());
     }
 
     @Test
     public void rcodeFromTheClientIsIgnored() {
         // The RCODE field is where Query records FORMERR or NOTIMP for the
         // reply, so a client must not be able to set it.
-        Assert.assertEquals(0, headerWith(0, 1, 1, 0).getRcode());
+        Assert.assertEquals(0, headerWith(0, 1, 1, 0).rcode());
     }
 
     @Test
     public void opcodeIsRead() {
-        Assert.assertEquals(4, headerWith(4 << 3, 0, 1, 0).getOpcode()); // NOTIFY
+        Assert.assertEquals(4, headerWith(4 << 3, 0, 1, 0).opcode()); // NOTIFY
     }
 
     @Test
     public void aReplyMayHoldMoreThan255Records() {
         // The counts are 16-bit; the old sanity check capped them at 255,
         // so a large reply failed an assertion instead of being sent.
-        Header reply = new Header(headerWith(0, 0, 1, 0));
-        for (int i = 0; i < 300; i++) {
-            reply.incrementNumAnswers();
-        }
-        reply.build();
+        Header request = headerWith(0, 0, 1, 0);
+        Header reply = Header.replyTo(request, request.numQuestions()).withCounts(300, 0, 0);
 
-        Assert.assertEquals(300, reply.getNumAnswers());
-        Assert.assertEquals(1, reply.getHeader()[6]);        // 300 = 0x012c
-        Assert.assertEquals(0x2c, reply.getHeader()[7]);
+        Assert.assertEquals(300, reply.numAnswers());
+        Assert.assertEquals(1, reply.toBytes()[6]);        // 300 = 0x012c
+        Assert.assertEquals(0x2c, reply.toBytes()[7]);
     }
 
     @Test

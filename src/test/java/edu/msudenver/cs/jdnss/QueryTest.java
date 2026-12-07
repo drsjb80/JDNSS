@@ -65,11 +65,11 @@ public class QueryTest
 
     @Test
     public void Query() {
-        Assert.assertEquals(1, query.getHeader().getNumQuestions());
-        Assert.assertEquals(1, digQuery.getHeader().getNumQuestions());
-        Assert.assertEquals(1, digQuery.getHeader().getNumAdditionals());
-        Assert.assertEquals(1, digQueryDNSSEC.getHeader().getNumQuestions());
-        Assert.assertEquals(1, digQueryDNSSEC.getHeader().getNumAdditionals());
+        Assert.assertEquals(1, query.getHeader().numQuestions());
+        Assert.assertEquals(1, digQuery.getHeader().numQuestions());
+        Assert.assertEquals(1, digQuery.getHeader().numAdditionals());
+        Assert.assertEquals(1, digQueryDNSSEC.getHeader().numQuestions());
+        Assert.assertEquals(1, digQueryDNSSEC.getHeader().numAdditionals());
     }
 
     @Test
@@ -88,7 +88,7 @@ public class QueryTest
         malformedQuery.parseQueries("/0:0:0:0:0:");
 
         Assert.assertEquals(ErrorCodes.FORMERROR.code,
-                malformedQuery.getHeader().getRcode());
+                malformedQuery.getHeader().rcode());
         // The 9-byte cookie option now runs past the OPT record's end, so the
         // OPT is rejected whole and no server cookie is made.
         Assert.assertNull(malformedQuery.getOptrr());
@@ -136,7 +136,7 @@ public class QueryTest
 
         Question[] bindQueries = digQuery.getQueries();
         Assert.assertEquals(1, bindQueries.length);
-        Assert.assertEquals(1, digQuery.getHeader().getNumAdditionals());
+        Assert.assertEquals(1, digQuery.getHeader().numAdditionals());
         Assert.assertEquals("www.test.com", bindQueries[0].name());
         Assert.assertEquals(RRCode.A, bindQueries[0].type());
         Assert.assertEquals(1, bindQueries[0].qclass());

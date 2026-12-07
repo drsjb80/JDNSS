@@ -21,8 +21,10 @@ class Response {
     put together in buildReply, which is also the one place the reply's
     size is checked.  (The answer count lives in the header.)
     */
-    private final Header header;
+    // Each change to the reply's header makes a new one; see Header.
+    private Header header;
     private byte[] answers = NO_RECORDS;
+    private int numAnswers;
     private byte[] authority = NO_RECORDS;
     private int numAuthorities;
     private byte[] additional = NO_RECORDS;
@@ -61,7 +63,7 @@ class Response {
         this.query = query;
         // Echo only the questions Query could actually read: a malformed
         // request may claim more than it holds.
-        this.header = new Header(query.getHeader(), query.getQueries().length);
+        this.header = Header.replyTo(query.getHeader(), query.getQueries().length);
         this.UDP = UDP;
 
         /*
@@ -72,15 +74,15 @@ class Response {
         has one too (RFC 6891 section 7), but it reports only that error,
         not BADVERS as well.
         */
-        final int requestError = query.getHeader().getRcode();
+        final int requestError = query.getHeader().rcode();
         final boolean rejected = ErrorCodes.NOERROR.code != requestError;
         this.optRecord = query.getOptrr();
         this.reportBadVersion = !rejected;
 
         if (ErrorCodes.NOTIMPL.code == requestError) {
-            header.markNotImplemented();
+            header = header.withRcode(ErrorCodes.NOTIMPL);
         } else if (rejected) {
-            header.markFormatError();
+            header = header.withRcode(ErrorCodes.FORMERROR);
         } else if (optRecord != null && optRecord.isBadVersion()) {
             // BADVERS: no records; our OPT record carries the error code.
             logger.debug("Answering BADVERS to an EDNS version we don't support");
@@ -93,7 +95,7 @@ class Response {
             // JDNSS leaves zone transfers out on purpose.  A plain REFUSED
             // says so; answering the question normally would send a lone
             // SOA, which looks like a transfer that starts and never ends.
-            header.markRefused();
+            header = header.withRcode(ErrorCodes.REFUSED).notAuthoritative();
         } else {
             // Query has checked that there is exactly one question here.
             processQuery(query.getQueries()[0]);
@@ -148,7 +150,7 @@ class Response {
     private void answerAny(final String name) {
         if (!zone.exists(name)) {
             noResourceRecord(name);
-            header.markNameError();
+            header = header.withRcode(ErrorCodes.NAMEERROR);
             return;
         }
         final HINFORR hinfo = new HINFORR(name, SOA.ttl(), "RFC8482", "");
@@ -181,7 +183,7 @@ class Response {
     */
     private void refer(final String cut) {
         logger.debug("Referring a question at or below " + cut);
-        header.markNotAuthoritative();
+        header = header.notAuthoritative();
         for (RR nameServer : zone.get(RRCode.NS, cut)) {
             authority = Utils.combine(authority, nameServer.getBytes(cut, minimum));
             numAuthorities++;
@@ -243,7 +245,7 @@ class Response {
         logValidationResult(validation, type, name);
 
         if (shouldRefuseUnsigned(validation, records)) {
-            header.markServerError();
+            header = header.withRcode(ErrorCodes.SERVFAIL);
             return;
         }
 
@@ -277,7 +279,7 @@ class Response {
         logger.debug("No records of unrecognized type " + typeCode + " for " + name);
         noResourceRecord(name);
         if (!nameHasAnyRecords(name)) {
-            header.markNameError();
+            header = header.withRcode(ErrorCodes.NAMEERROR);
         }
     }
 
@@ -409,7 +411,7 @@ class Response {
 
     private void appendAnswerRecord(final byte[] add) {
         answers = Utils.combine(answers, add);
-        header.incrementNumAnswers();
+        numAnswers++;
     }
 
     private void maybeCreateAuthorities(final boolean firstTime, final RRCode type,
@@ -464,7 +466,7 @@ class Response {
         zone = JDNSS.getZone(name);
         if (zone.isEmpty()) {
             logger.debug("Zone lookup of " + name + " failed");
-            header.markRefused();
+            header = header.withRcode(ErrorCodes.REFUSED).notAuthoritative();
             return false;
         }
         return true;
@@ -477,7 +479,7 @@ class Response {
         final List<RR> w = zone.get(RRCode.SOA, name);
         if (w.isEmpty()) {
             logger.debug("SOA lookup of " + name + " failed");
-            header.markRefused();
+            header = header.withRcode(ErrorCodes.REFUSED).notAuthoritative();
             return false;
         }
         SOA = (SOARR) w.get(0);
@@ -571,7 +573,7 @@ class Response {
         switch (section) {
             case ANSWER:
                 answers = Utils.combine(answers, record);
-                header.incrementNumAnswers();
+                numAnswers++;
                 break;
             case AUTHORITY:
                 authority = Utils.combine(authority, record);
@@ -663,7 +665,7 @@ class Response {
 
     private void appendCnameRecord(final String name, final List<RR> cnameRecords) {
         answers = Utils.combine(answers, cnameRecords.get(0).getBytes(name, minimum));
-        header.incrementNumAnswers();
+        numAnswers++;
     }
 
     /*
@@ -682,7 +684,7 @@ class Response {
     private void handleMissingRecord(final RRCode type, final String name) {
         logger.traceEntry();
         if (nameHasAnyRecords(name)) {
-            header.markNoError();
+            header = header.withRcode(ErrorCodes.NOERROR);
             return;
         }
 
@@ -701,7 +703,7 @@ class Response {
 
     private void markNameError(final RRCode type, final String name) {
         logger.debug(type.toString() + " lookup of " + name + " failed");
-        header.markNameError();
+        header = header.withRcode(ErrorCodes.NAMEERROR);
     }
 
 
@@ -723,7 +725,7 @@ class Response {
     checked.
     */
     private byte[] buildReply() {
-        final byte[] whole = assemble(answers, authority, numAuthorities,
+        final byte[] whole = assemble(answers, numAnswers, authority, numAuthorities,
                 additional, numAdditionals);
         if (fits(whole)) {
             return whole;
@@ -731,31 +733,30 @@ class Response {
 
         logger.debug("Reply of {} bytes is over the client's {}: leaving out additional records",
                 whole.length, maximumPayload);
-        final byte[] withoutAdditional = assemble(answers, authority, numAuthorities,
+        final byte[] withoutAdditional = assemble(answers, numAnswers, authority, numAuthorities,
                 NO_RECORDS, 0);
         if (fits(withoutAdditional)) {
             return withoutAdditional;
         }
 
         logger.debug("Still too big: sending only the question, truncated");
-        header.markTruncatedToQuestionOnly();
-        return assemble(NO_RECORDS, NO_RECORDS, 0, NO_RECORDS, 0);
+        header = header.truncatedToQuestionOnly();
+        return assemble(NO_RECORDS, 0, NO_RECORDS, 0, NO_RECORDS, 0);
     }
 
     private boolean fits(final byte[] candidate) {
         return !UDP || candidate.length <= maximumPayload;
     }
 
-    /** The wire bytes of a reply with these sections, after setting the header's counts. */
-    private byte[] assemble(final byte[] answerSection,
+    /** The wire bytes of a reply with these sections, under a header that counts them. */
+    private byte[] assemble(final byte[] answerSection, final int answerCount,
                             final byte[] authoritySection, final int authorityCount,
                             final byte[] additionalSection, final int additionalCount) {
-        header.setAuthorityCount(authorityCount);
         // Our OPT record goes at the end of the additional section.
-        header.setAdditionalCount(additionalCount + (optRecord == null ? 0 : 1));
-        header.build();
+        final Header counted = header.withCounts(answerCount, authorityCount,
+                additionalCount + (optRecord == null ? 0 : 1));
 
-        byte[] responseBytes = header.getHeader();
+        byte[] responseBytes = counted.toBytes();
         responseBytes = Utils.combine(responseBytes, query.buildResponseQueries());
         responseBytes = Utils.combine(responseBytes, answerSection);
         responseBytes = Utils.combine(responseBytes, authoritySection);

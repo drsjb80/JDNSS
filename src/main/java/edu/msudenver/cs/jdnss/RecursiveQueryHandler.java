@@ -82,7 +82,7 @@ final class RecursiveQueryHandler implements QueryHandler {
         if (request.opcode() != 0) {
             return NOTIMP;
         }
-        if (query.getHeader().getRcode() == FORMERR) {
+        if (query.getHeader().rcode() == FORMERR) {
             return FORMERR; // Query found a malformed EDNS option
         }
         if (query.getOptrr() != null && query.getOptrr().isBadVersion()) {

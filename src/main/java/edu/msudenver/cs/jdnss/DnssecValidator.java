@@ -63,13 +63,18 @@ public final class DnssecValidator {
     private static void validateTimestamp(final RRSIG rrsig) throws DnssecValidationException {
         final long now = System.currentTimeMillis() / 1000;
 
-        if (rrsig.getSignatureInception() > now) {
+        // The times are unsigned 32-bit numbers of seconds (RFC 4034 section
+        // 3.1.5), which an int holds as negative after January 2038.
+        final long inception = Integer.toUnsignedLong(rrsig.getSignatureInception());
+        final long expiration = Integer.toUnsignedLong(rrsig.getSignatureExpiration());
+
+        if (inception > now) {
             throw new DnssecValidationException(
                     "Signature not yet valid (inception: " + rrsig.getSignatureInception() + ", now: " + now + ")"
             );
         }
 
-        if (rrsig.getSignatureExpiration() < now) {
+        if (expiration < now) {
             throw new DnssecValidationException(
                     "Signature expired (expiration: " + rrsig.getSignatureExpiration() + ", now: " + now + ")"
             );

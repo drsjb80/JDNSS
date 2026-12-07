@@ -16,7 +16,11 @@ final class ZoneValidator {
             return ValidationResult.UNSIGNED;
         }
 
-        final List<RRSIG> rrsigs = findRRSIGsForRRset(rrsetType, rrsetName, rrset);
+        // A zone keeps signatures apart from the records they sign, so look
+        // there as well as among the records given.
+        final List<RR> candidates = new ArrayList<>(rrset);
+        candidates.addAll(zone.get(RRCode.RRSIG, rrsetName));
+        final List<RRSIG> rrsigs = findRRSIGsForRRset(rrsetType, rrsetName, candidates);
         if (rrsigs.isEmpty()) {
             logger.fine("No RRSIG found for " + rrsetType + " " + rrsetName);
             return ValidationResult.UNSIGNED;
@@ -51,7 +55,7 @@ final class ZoneValidator {
         for (final RR rr : allRecords) {
             if (rr instanceof RRSIG) {
                 final RRSIG rrsig = (RRSIG) rr;
-                if (rrsig.getTypeCovered() == rrsetType && rrsig.getName().equals(rrsetName)) {
+                if (rrsig.getTypeCovered() == rrsetType && rrsig.getName().equalsIgnoreCase(rrsetName)) {
                     rrsigs.add(rrsig);
                 }
             }

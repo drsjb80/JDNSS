@@ -1,0 +1,84 @@
+package edu.msudenver.cs.jdnss;
+
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.List;
+
+/**
+ * --dnssecValidationEnabled checks each answer against its signatures before
+ * it is sent.  These are real ones, made by BIND's dnssec-signzone for the
+ * zone in src/test/resources/dnssec (ECDSA P-256, good from 2026 to 2036),
+ * looked up the way the server looks them up: the records from the zone,
+ * and their signatures from the zone too.
+ */
+public class RealSignaturesTest {
+    private BindZone zone;
+
+    @Before
+    public void readTheSignedZone() throws Exception {
+        zone = new BindZone("example.com");
+        try (InputStream in = new FileInputStream("src/test/resources/dnssec/example.com")) {
+            new Parser(in, zone, null).RRs();
+        }
+        zone.setDnssecEnabled(true);
+    }
+
+    private ValidationResult check(final RRCode type, final String name) {
+        return ZoneValidator.validate(type, name, zone.get(type, name), zone);
+    }
+
+    @Test
+    public void anAddressIsSignedRight() {
+        Assert.assertEquals(ValidationResult.VALID, check(RRCode.A, "www.example.com"));
+    }
+
+    @Test
+    public void theRecordsAtTheZonesNameAreSignedRight() {
+        // Several records in a set are put in order before they are signed.
+        for (RRCode type : List.of(RRCode.SOA, RRCode.NS, RRCode.MX, RRCode.DNSKEY, RRCode.NSEC)) {
+            Assert.assertEquals(type.toString(), ValidationResult.VALID, check(type, "example.com"));
+        }
+    }
+
+    @Test
+    public void otherTypesAreSignedRight() {
+        Assert.assertEquals(ValidationResult.VALID, check(RRCode.AAAA, "www.example.com"));
+        Assert.assertEquals(ValidationResult.VALID, check(RRCode.SRV, "_sip._tcp.example.com"));
+        Assert.assertEquals(ValidationResult.VALID, check(RRCode.DS, "shop.example.com"));
+    }
+
+    @Test
+    public void nsec3RecordsAreSignedRight() throws Exception {
+        // The same zone signed with NSEC3, a salt and opt-out.
+        BindZone nsec3Zone = new BindZone("example.com");
+        try (InputStream in = new FileInputStream("src/test/resources/dnssec/nsec3-optout/example.com")) {
+            new Parser(in, nsec3Zone, null).RRs();
+        }
+        nsec3Zone.setDnssecEnabled(true);
+
+        Assert.assertEquals(ValidationResult.VALID, ZoneValidator.validate(RRCode.NSEC3PARAM,
+                "example.com", nsec3Zone.get(RRCode.NSEC3PARAM, "example.com"), nsec3Zone));
+        for (RR rr : nsec3Zone.getAll(RRCode.NSEC3)) {
+            Assert.assertEquals(rr.getName(), ValidationResult.VALID, ZoneValidator.validate(
+                    RRCode.NSEC3, rr.getName(), List.of(rr), nsec3Zone));
+        }
+    }
+
+    @Test
+    public void aChangedRecordFailsItsSignature() {
+        List<RR> changed = List.of(new ARR("www.example.com", 3600, "192.0.2.99"));
+
+        Assert.assertEquals(ValidationResult.INVALID,
+                ZoneValidator.validate(RRCode.A, "www.example.com", changed, zone));
+    }
+
+    @Test
+    public void recordsWithNoSignatureAreUnsigned() {
+        // Glue below a delegation belongs to the child zone, and isn't signed.
+        Assert.assertEquals(ValidationResult.UNSIGNED, check(RRCode.A, "ns1.shop.example.com"));
+    }
+}

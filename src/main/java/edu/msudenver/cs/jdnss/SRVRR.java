@@ -51,6 +51,12 @@ final class SRVRR extends RR {
         return port;
     }
 
+    /** The host whose addresses go in the additional section (RFC 2782). */
+    @Override
+    String getHost() {
+        return target;
+    }
+
     String getTarget() {
         return target;
     }

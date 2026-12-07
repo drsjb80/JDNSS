@@ -376,6 +376,7 @@ class Response {
     private String getAdditionalHost(final RRCode type, final RR rr) {
         switch (type) {
             case MX:
+            case SRV:
                 return rr.getHost();
             case NS:
                 return rr.getString();

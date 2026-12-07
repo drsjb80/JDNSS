@@ -22,13 +22,13 @@ never recurses.
 Starting at the root servers:
 
 ```sh
-java -cp target/jdnss-4.0.0.jar edu.msudenver.cs.jdnss.JDNSSResolver --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
+java -cp target/jdnss-4.1.0.jar edu.msudenver.cs.jdnss.JDNSSResolver --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
 ```
 
 Or passing every question to Quad9:
 
 ```sh
-java -cp target/jdnss-4.0.0.jar edu.msudenver.cs.jdnss.JDNSSResolver --forwarders=9.9.9.9,149.112.112.112 --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
+java -cp target/jdnss-4.1.0.jar edu.msudenver.cs.jdnss.JDNSSResolver --forwarders=9.9.9.9,149.112.112.112 --IPaddresses=UDP@127.0.0.1@5300,TCP@127.0.0.1@5300
 ```
 
 Then, from another window:

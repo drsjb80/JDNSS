@@ -59,7 +59,7 @@ This zone is in
 Serve it:
 
 ```sh
-java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/mx/example.com
+java -jar target/jdnss-4.1.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/mx/example.com
 ```
 
 The MX records for the domain, and the *additional* section JDNSS adds.

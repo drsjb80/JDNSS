@@ -41,7 +41,7 @@ This page uses the zones in
 three:
 
 ```sh
-java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/names/*
+java -jar target/jdnss-4.1.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/names/*
 ```
 
 ```

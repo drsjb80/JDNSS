@@ -19,7 +19,7 @@ questions about it.
 ## Running it
 
 ```sh
-java -cp target/jdnss-4.0.0.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
+java -cp target/jdnss-4.1.0.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
 ```
 
 Then, from any machine on the same network:
@@ -38,7 +38,7 @@ It can also advertise a service, so it shows up in service browsers
 (DNS-Based Service Discovery, RFC 6763):
 
 ```sh
-java -cp target/jdnss-4.0.0.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3 --serviceType=_http._tcp --servicePort=8080 --serviceName="Lab Web" --serviceText=path=/
+java -cp target/jdnss-4.1.0.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3 --serviceType=_http._tcp --servicePort=8080 --serviceName="Lab Web" --serviceText=path=/
 ```
 
 ```sh

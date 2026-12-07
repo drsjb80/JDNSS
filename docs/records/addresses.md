@@ -64,7 +64,7 @@ This zone is in
 Serve it on port 5300:
 
 ```sh
-java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/addresses/example.com
+java -jar target/jdnss-4.1.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/addresses/example.com
 ```
 
 In another terminal, ask for `www`'s IPv4 addresses. `+noall +answer`

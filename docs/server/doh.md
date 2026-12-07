@@ -16,7 +16,7 @@ looks like any other web traffic. JDNSS answers at `/dns-query` on each
 [DoT](tls).
 
 ```sh
-java -jar target/jdnss-4.0.0.jar --IPaddresses=HTTPS@127.0.0.1@8443 \
+java -jar target/jdnss-4.1.0.jar --IPaddresses=HTTPS@127.0.0.1@8443 \
     --keystoreFile=jdnss.jks --keystorePassword=changeit test.com
 ```
 

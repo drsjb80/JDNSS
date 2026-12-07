@@ -112,7 +112,7 @@ about 1,900 bytes: too big for 512 bytes, and for 1232. It is in
 Serve it, over both UDP and TCP:
 
 ```sh
-java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 --IPaddresses=TCP@127.0.0.1@5300 docs/records/examples/edns/example.com
+java -jar target/jdnss-4.1.0.jar --IPaddresses=UDP@127.0.0.1@5300 --IPaddresses=TCP@127.0.0.1@5300 docs/records/examples/edns/example.com
 ```
 
 dig's `+noall +comments` shows only the reply's header and its OPT

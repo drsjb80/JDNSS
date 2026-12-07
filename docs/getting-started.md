@@ -24,7 +24,7 @@ From the top of the repository:
 mvn -B package -DskipTests
 ```
 
-This makes `target/jdnss-4.0.0.jar` (the number changes with each
+This makes `target/jdnss-4.1.0.jar` (the number changes with each
 release), with everything the three programs need inside it. Leave out
 `-DskipTests` to run the unit tests too.
 
@@ -34,7 +34,7 @@ release), with everything the three programs need inside it. Leave out
 with. Serve it on port 5300, so you don't need to be root:
 
 ```sh
-java -jar target/jdnss-4.0.0.jar --IPaddresses=UDP@127.0.0.1@5300 test.com
+java -jar target/jdnss-4.1.0.jar --IPaddresses=UDP@127.0.0.1@5300 test.com
 ```
 
 Then, from another window:
@@ -53,7 +53,7 @@ window to stop the server. [The server's page](server/) has the rest.
 ## Run the resolver
 
 ```sh
-java -cp target/jdnss-4.0.0.jar edu.msudenver.cs.jdnss.JDNSSResolver --IPaddresses=UDP@127.0.0.1@5300
+java -cp target/jdnss-4.1.0.jar edu.msudenver.cs.jdnss.JDNSSResolver --IPaddresses=UDP@127.0.0.1@5300
 dig @127.0.0.1 -p 5300 example.com
 ```
 
@@ -63,7 +63,7 @@ It needs the Internet: it starts at the root servers. See
 ## Run the mDNS responder
 
 ```sh
-java -cp target/jdnss-4.0.0.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
+java -cp target/jdnss-4.1.0.jar edu.msudenver.cs.jdnss.JDNSSmDNS --hostname=lab3
 ```
 
 Then, from any machine on the same network, `ping lab3.local`. See

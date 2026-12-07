@@ -52,6 +52,23 @@ final class ServedZones {
         return DnsMessage.parse(new Response(query, true).getBytes());
     }
 
+    /**
+     * Ask one question as a validating resolver does: with an OPT record
+     * (RFC 6891) whose DO bit asks for the DNSSEC records (RFC 3225).
+     */
+    static DnsMessage askWithDnssec(final String name, final int type) throws Exception {
+        final int typeOpt = 41;
+        final int payloadSize = 1232;
+        final long doBit = 0x8000;
+        byte[] question = new WireBytes().header(0x1234, 0, 1, 0, 0, 1)
+                .name(name).u16(type).u16(1)
+                .u8(0).u16(typeOpt).u16(payloadSize).u32(doBit).u16(0)
+                .toByteArray();
+        Query query = new Query(question);
+        query.parseQueries("192.0.2.99");
+        return DnsMessage.parse(new Response(query, true).getBytes());
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Zone> liveZones() throws Exception {
         Field field = JDNSS.class.getDeclaredField("bindZones");

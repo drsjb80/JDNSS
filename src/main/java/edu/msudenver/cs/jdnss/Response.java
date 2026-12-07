@@ -5,7 +5,6 @@ import lombok.ToString;
 import org.apache.logging.log4j.Logger;
 
 import java.util.*;
-import java.util.function.Consumer;
 
 enum ResponseSection {
     ANSWER, ADDITIONAL, AUTHORITY
@@ -17,17 +16,6 @@ class Response {
     private static final Set<RRCode> ADDRESS_QUERY_TYPES = EnumSet.of(RRCode.A, RRCode.AAAA);
     private static final Map.Entry<String, List<RR>> EMPTY_RESULT =
             Map.entry("", Collections.emptyList());
-
-    private static final class SectionAppendPolicy {
-        private final Consumer<byte[]> sectionUpdater;
-        private final Runnable counterIncrementer;
-
-        private SectionAppendPolicy(final Consumer<byte[]> sectionUpdater,
-                                    final Runnable counterIncrementer) {
-            this.sectionUpdater = sectionUpdater;
-            this.counterIncrementer = counterIncrementer;
-        }
-    }
 
     private static final byte[] NO_RECORDS = new byte[0];
 
@@ -276,7 +264,6 @@ class Response {
 
     private void maybeAppendDnssecNegativeResponseMaterial() {
         runIfDnssecEnabled(() -> {
-            numAuthorities++;
             addDnssecAuthoritySignature(RRCode.SOA, zone.getName());
             addNSECRecords(zone.getName());
             addDnssecAuthoritySignature(RRCode.NSEC, zone.getName());
@@ -323,7 +310,7 @@ class Response {
     }
 
     private void addDnssecAuthoritySignature(final RRCode type, final String name) {
-        addRRSignature(type, name, authority, ResponseSection.AUTHORITY);
+        addRRSignature(type, name, ResponseSection.AUTHORITY);
     }
 
     private void doOneRR(final String name, final RRCode type,
@@ -346,7 +333,7 @@ class Response {
     private void maybeAddAnswerSignature(final boolean lastRecord, final RRCode type,
                                          final String name) {
         if (shouldAddAnswerSignature(lastRecord)) {
-            addRRSignature(type, name, answers, ResponseSection.ANSWER);
+            addRRSignature(type, name, ResponseSection.ANSWER);
         }
     }
 
@@ -470,7 +457,7 @@ class Response {
 
     private void maybeAddDnssecAdditionalSignature(final RRCode type, final String host) {
         runIfDnssecEnabled(() -> {
-            addRRSignature(type, host, additional, ResponseSection.ADDITIONAL);
+            addRRSignature(type, host, ResponseSection.ADDITIONAL);
         });
     }
 
@@ -500,67 +487,36 @@ class Response {
     }
 
 
-    private void addRRSignature(final RRCode type, final String name, final byte[] destination,
+    /**
+     * Add every signature over one RRset.  There may be several: a DNSKEY
+     * RRset is signed by each key-signing key and each zone-signing key.
+     */
+    private void addRRSignature(final RRCode type, final String name,
                                 final ResponseSection section) {
         logger.traceEntry(name);
-        final List<RR> rrsigv = zone.get(RRCode.RRSIG, name);
-        for (RR foo : rrsigv) {
-            final RRSIG rrsig = (RRSIG) foo;
+        for (RR rr : zone.get(RRCode.RRSIG, name)) {
+            final RRSIG rrsig = (RRSIG) rr;
             if (rrsig.getTypeCovered() == type) {
-                final byte[] add = rrsig.getBytes(name, minimum);
-                appendSignedRecord(section, add, destination);
+                appendToSection(section, rrsig.getBytes(name, minimum));
             }
         }
     }
 
-    private void appendSignedRecord(final ResponseSection section, final byte[] add,
-                                    final byte[] destination) {
-        final SectionAppendPolicy policy = resolveSectionAppendPolicy(section);
-        if (policy == null) {
-            logger.error("Shouldn't get here.");
-            return;
-        }
-
-        appendSignedToSection(add, destination, policy.sectionUpdater,
-                policy.counterIncrementer);
-    }
-
-    private SectionAppendPolicy resolveSectionAppendPolicy(final ResponseSection section) {
+    private void appendToSection(final ResponseSection section, final byte[] record) {
         switch (section) {
             case ANSWER:
-                return resolveAnswerAppendPolicy();
+                answers = Utils.combine(answers, record);
+                header.incrementNumAnswers();
+                break;
             case AUTHORITY:
-                return resolveAuthorityAppendPolicy();
+                authority = Utils.combine(authority, record);
+                numAuthorities++;
+                break;
             case ADDITIONAL:
-                return resolveAdditionalAppendPolicy();
-            default:
-                return null;
+                additional = Utils.combine(additional, record);
+                numAdditionals++;
+                break;
         }
-    }
-
-    private SectionAppendPolicy resolveAnswerAppendPolicy() {
-        return new SectionAppendPolicy(
-                combined -> answers = combined,
-                header::incrementNumAnswers);
-    }
-
-    private SectionAppendPolicy resolveAuthorityAppendPolicy() {
-        return new SectionAppendPolicy(
-                combined -> authority = combined,
-                () -> numAuthorities++);
-    }
-
-    private SectionAppendPolicy resolveAdditionalAppendPolicy() {
-        return new SectionAppendPolicy(
-                combined -> additional = combined,
-                () -> numAdditionals++);
-    }
-
-    private void appendSignedToSection(final byte[] add, final byte[] destination,
-                                       final Consumer<byte[]> sectionUpdater,
-                                       final Runnable counterIncrementer) {
-        sectionUpdater.accept(Utils.combine(destination, add));
-        counterIncrementer.run();
     }
 
     private void addNSECRecords(final String name) {

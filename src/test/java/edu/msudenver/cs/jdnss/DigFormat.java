@@ -1,6 +1,11 @@
 package edu.msudenver.cs.jdnss;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -14,8 +19,22 @@ final class DigFormat {
             Map.entry(1, "A"), Map.entry(2, "NS"), Map.entry(5, "CNAME"), Map.entry(6, "SOA"),
             Map.entry(12, "PTR"), Map.entry(13, "HINFO"), Map.entry(15, "MX"),
             Map.entry(16, "TXT"), Map.entry(28, "AAAA"), Map.entry(33, "SRV"),
-            Map.entry(52, "TLSA"), Map.entry(257, "CAA"));
+            Map.entry(52, "TLSA"), Map.entry(257, "CAA"), Map.entry(43, "DS"),
+            Map.entry(46, "RRSIG"), Map.entry(47, "NSEC"), Map.entry(48, "DNSKEY"));
     private static final int IPV6_GROUPS = 8;
+
+    /*
+    dig breaks long base64 and hex data into pieces with spaces between, and
+    versions break it in different places.  This is how many words come
+    before that data, so the pieces can be joined before lines are compared.
+    */
+    private static final Map<String, Integer> WORDS_BEFORE_LONG_DATA = Map.of(
+            "TLSA", 7,    // name TTL IN TLSA usage selector matching-type
+            "DS", 7,      // name TTL IN DS key-tag algorithm digest-type
+            "DNSKEY", 7,  // name TTL IN DNSKEY flags protocol algorithm
+            "RRSIG", 12); // name TTL IN RRSIG type algorithm labels TTL expiration inception key-tag signer
+    private static final DateTimeFormatter SIGNATURE_TIME =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC);
 
     private DigFormat() {
     }
@@ -64,6 +83,18 @@ final class DigFormat {
                 // priority, weight, port, then the target's name
                 return u16(rdata, 0) + " " + u16(rdata, 2) + " " + u16(rdata, 4) + " "
                         + nameAt(rdata, 6);
+            case "DS":
+                // key tag, algorithm, digest type, then the digest in hex
+                return u16(rdata, 0) + " " + (rdata[2] & 0xff) + " " + (rdata[3] & 0xff) + " "
+                        + hex(rdata, 4);
+            case "DNSKEY":
+                // flags, protocol, algorithm, then the public key in base64
+                return u16(rdata, 0) + " " + (rdata[2] & 0xff) + " " + (rdata[3] & 0xff) + " "
+                        + base64(rdata, 4);
+            case "RRSIG":
+                return rrsig(rdata);
+            case "NSEC":
+                return nsec(rdata);
             default:
                 throw new IllegalArgumentException(type);
         }
@@ -114,6 +145,80 @@ final class DigFormat {
         asString[0] = (byte) value.length;
         System.arraycopy(value, 0, asString, 1, value.length);
         return (rdata[0] & 0xff) + " " + tag + " " + strings(asString);
+    }
+
+    /**
+     * The type covered, algorithm, labels, original TTL, expiration and
+     * inception (as UTC times), key tag, signer, then the signature in
+     * base64 (RFC 4034 section 3.2).
+     */
+    private static String rrsig(final byte[] rdata) {
+        WireNames.NameRead signer = readName(rdata, 18);
+        return typeName(u16(rdata, 0)) + " " + (rdata[2] & 0xff) + " " + (rdata[3] & 0xff) + " "
+                + u32(rdata, 4) + " " + time(u32(rdata, 8)) + " " + time(u32(rdata, 12)) + " "
+                + u16(rdata, 16) + " " + name(signer.wire()) + " " + base64(rdata, signer.next());
+    }
+
+    private static String time(final long secondsSince1970) {
+        return SIGNATURE_TIME.format(Instant.ofEpochSecond(secondsSince1970));
+    }
+
+    /**
+     * The next name, then the types in the bit maps (RFC 4034 section 4.1.2):
+     * each window covers 256 types, and bit n of the window's map, counting
+     * from the high bit of its first byte, is type window * 256 + n.
+     */
+    private static String nsec(final byte[] rdata) {
+        WireNames.NameRead next = readName(rdata, 0);
+        StringBuilder text = new StringBuilder(name(next.wire()));
+        int at = next.next();
+        while (at < rdata.length) {
+            int window = rdata[at] & 0xff;
+            int length = rdata[at + 1] & 0xff;
+            for (int i = 0; i < length * 8; i++) {
+                if (0 != (rdata[at + 2 + i / 8] & (0x80 >> (i % 8)))) {
+                    text.append(' ').append(typeName(window * 256 + i));
+                }
+            }
+            at += 2 + length;
+        }
+        return text.toString();
+    }
+
+    /** A type's name, or "TYPE" and its number for one this doesn't know (RFC 3597). */
+    private static String typeName(final int type) {
+        return TYPE_NAMES.getOrDefault(type, "TYPE" + type);
+    }
+
+    private static String base64(final byte[] rdata, final int from) {
+        return Base64.getEncoder().encodeToString(Arrays.copyOfRange(rdata, from, rdata.length));
+    }
+
+    private static long u32(final byte[] rdata, final int at) {
+        return (long) u16(rdata, at) << 16 | u16(rdata, at + 2);
+    }
+
+    private static WireNames.NameRead readName(final byte[] rdata, final int at) {
+        try {
+            return WireNames.readName(rdata, at);
+        } catch (MalformedMessageException e) {
+            throw new IllegalArgumentException("no name at " + at, e);
+        }
+    }
+
+    /**
+     * A line's words, one space apart, with dig's pieces of long base64 or
+     * hex data joined, so two lines that differ only in those can be compared.
+     */
+    static String words(final String line) {
+        String[] parts = line.trim().split("\\s+");
+        Integer before = parts.length > 3 ? WORDS_BEFORE_LONG_DATA.get(parts[3]) : null;
+        if (null != before && parts.length > before + 1) {
+            String data = String.join("", Arrays.copyOfRange(parts, before, parts.length));
+            parts = Arrays.copyOf(parts, before + 1);
+            parts[before] = data;
+        }
+        return String.join(" ", parts);
     }
 
     private static String hex(final byte[] rdata, final int from) {

@@ -206,21 +206,13 @@ public class RecordExamplesTest {
     }
 
     /**
-     * dig lines up columns with tabs, so only the words matter.  Some
-     * versions of dig also break long hex data, as in TLSA records, into
-     * pieces with spaces between, so those pieces are joined.
+     * dig lines up columns with tabs, so only the words matter.  dig also
+     * breaks long hex and base64 data into pieces; DigFormat.words joins them.
      */
     private static List<String> normalized(final List<String> lines) {
         List<String> words = new ArrayList<>();
         for (String line : lines) {
-            String[] parts = line.trim().split("\\s+");
-            int hexStarts = 7; // name TTL IN TLSA usage selector matching-type hex...
-            if (parts.length > hexStarts && "TLSA".equals(parts[3])) {
-                String hex = String.join("", Arrays.copyOfRange(parts, hexStarts, parts.length));
-                parts = Arrays.copyOf(parts, hexStarts + 1);
-                parts[hexStarts] = hex;
-            }
-            words.add(String.join(" ", parts));
+            words.add(DigFormat.words(line));
         }
         return words;
     }

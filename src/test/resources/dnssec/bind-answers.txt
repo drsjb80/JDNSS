@@ -1,0 +1,87 @@
+# BIND 9.20's replies, with the DO bit set, for the zone in example.com
+# (served with minimal-responses).  DnssecAnswersTest asks JDNSS the same
+# questions and compares the sections listed under each.
+# '== NAME TYPE' starts a question; '-- SECTION' starts a section.
+
+== example.com DNSKEY
+-- answer
+example.com. 3600 IN DNSKEY 257 3 13 LGWL9edF2W5zTPe9MhRtcNnE4av9w9oj51C8jwOqSxPc5xieBoKKunEb OpO9iMgfKOpfFzcP/FgP+IM4bnlHUg==
+example.com. 3600 IN DNSKEY 256 3 13 XS0FyufrJl9yJklLvA/6W9jahLhGcsQ5RFjMoP9EvyZd2DM2jpCWXSmB k7GehZ/knldKAszrOurphKAfL1NIJg==
+example.com. 3600 IN RRSIG DNSKEY 13 2 3600 20360101000000 20260101000000 49592 example.com. 8NRKEyJHMO7CZhh+1fWiiINdmfkl0v3TSAug+Y3nh667jBi4IB8IJWpE NyDmOUkAfEnb3SJDCZCRKbL66VgXWQ==
+example.com. 3600 IN RRSIG DNSKEY 13 2 3600 20360101000000 20260101000000 51746 example.com. BqdpFVTaA9PqVnXW5Fq311UNKoSjpqGn6DeGuJJF7kJCVQlKknmL7BkR LcPyhnTT9UxqUlurgfLCRK0RIAzZ8Q==
+
+== www.example.com A
+-- answer
+www.example.com. 3600 IN A 192.0.2.1
+www.example.com. 3600 IN RRSIG A 13 3 3600 20360101000000 20260101000000 49592 example.com. 2cZBTI5X5aE7KiWtxtY5PKXt/YuoYeiZGgb3KPN3DkjUJC/EAXodB4Qv g7AtUMUUDJeFHmEgArbcHm3a8WkEjg==
+
+== www.example.com MX
+-- answer
+-- authority
+example.com. 300 IN SOA ns1.example.com. hostmaster.example.com. 2026120701 7200 3600 1209600 300
+example.com. 300 IN RRSIG SOA 13 2 3600 20360101000000 20260101000000 49592 example.com. V220SWWoyKa/pisZZMjqSBAHxFMhoS3oQ0rDxf787CPLJyZQWwiR3mRk q96oBh85njMWn8dLCp3hYbeY0YP7qw==
+www.example.com. 300 IN NSEC example.com. A AAAA RRSIG NSEC
+www.example.com. 300 IN RRSIG NSEC 13 3 300 20360101000000 20260101000000 49592 example.com. cYTS3a4rqA3OofseBaUnauVP5H2mZnNFBSIGaXK9kYCgt2EyxbDNSqlX xu7ou5ER52RDJ21tgMkBRFw1oJpAbA==
+-- additional
+
+== nothere.example.com A
+-- answer
+-- authority
+example.com. 300 IN SOA ns1.example.com. hostmaster.example.com. 2026120701 7200 3600 1209600 300
+example.com. 300 IN RRSIG SOA 13 2 3600 20360101000000 20260101000000 49592 example.com. V220SWWoyKa/pisZZMjqSBAHxFMhoS3oQ0rDxf787CPLJyZQWwiR3mRk q96oBh85njMWn8dLCp3hYbeY0YP7qw==
+example.com. 300 IN NSEC _sip._tcp.example.com. NS SOA MX RRSIG NSEC DNSKEY
+example.com. 300 IN RRSIG NSEC 13 2 300 20360101000000 20260101000000 49592 example.com. s3Wto3+XErv4ovec0JEImAskex2dG6DwcGQ35duSllDlTxtNs987fCpj wB7ffcUlqzDcrxIvYhUpYE+g2LpyaA==
+mail.example.com. 300 IN NSEC ns1.example.com. A RRSIG NSEC
+mail.example.com. 300 IN RRSIG NSEC 13 3 300 20360101000000 20260101000000 49592 example.com. RZxGChXtdEp+pd0ZU/OLbGrI8n3pFY8imko3rPlC43IwDLcrh/+8grFS UjEzUExF6dI8dUypYfQy9RiSs8NUgA==
+-- additional
+
+== _tcp.example.com A
+-- answer
+-- authority
+example.com. 300 IN SOA ns1.example.com. hostmaster.example.com. 2026120701 7200 3600 1209600 300
+example.com. 300 IN RRSIG SOA 13 2 3600 20360101000000 20260101000000 49592 example.com. V220SWWoyKa/pisZZMjqSBAHxFMhoS3oQ0rDxf787CPLJyZQWwiR3mRk q96oBh85njMWn8dLCp3hYbeY0YP7qw==
+example.com. 300 IN NSEC _sip._tcp.example.com. NS SOA MX RRSIG NSEC DNSKEY
+example.com. 300 IN RRSIG NSEC 13 2 300 20360101000000 20260101000000 49592 example.com. s3Wto3+XErv4ovec0JEImAskex2dG6DwcGQ35duSllDlTxtNs987fCpj wB7ffcUlqzDcrxIvYhUpYE+g2LpyaA==
+-- additional
+
+== shop.example.com A
+-- answer
+-- authority
+shop.example.com. 3600 IN NS ns1.shop.example.com.
+shop.example.com. 3600 IN DS 22684 13 2 308B95B6C62CC68873C1AB5E0851552C5EA376CF45995DF60919F5D6 EAE19F48
+shop.example.com. 3600 IN RRSIG DS 13 3 3600 20360101000000 20260101000000 49592 example.com. Nws+4QacHe5Qxt2saC8V8d0oph5rt6b33bhH+Sv7HPR98THq/9q4lgT+ ScJT8/zCQiSao9/4vAVawLD8BvbTlg==
+-- additional
+ns1.shop.example.com. 3600 IN A 192.0.2.80
+
+== x.lab.example.com A
+-- answer
+-- authority
+lab.example.com. 3600 IN NS ns1.example.com.
+lab.example.com. 300 IN NSEC mail.example.com. NS RRSIG NSEC
+lab.example.com. 300 IN RRSIG NSEC 13 3 300 20360101000000 20260101000000 49592 example.com. xqbMUxdHf58dQhcwIRlnDr7gDXdJwBf7gJFDC6Xlyqsa0N0vj2IIAofx VJOZMnZ2JlC90uvERoibK28XD1FD1A==
+-- additional
+
+== shop.example.com DS
+-- answer
+shop.example.com. 3600 IN DS 22684 13 2 308B95B6C62CC68873C1AB5E0851552C5EA376CF45995DF60919F5D6 EAE19F48
+shop.example.com. 3600 IN RRSIG DS 13 3 3600 20360101000000 20260101000000 49592 example.com. Nws+4QacHe5Qxt2saC8V8d0oph5rt6b33bhH+Sv7HPR98THq/9q4lgT+ ScJT8/zCQiSao9/4vAVawLD8BvbTlg==
+
+== lab.example.com DS
+-- answer
+-- authority
+example.com. 300 IN SOA ns1.example.com. hostmaster.example.com. 2026120701 7200 3600 1209600 300
+example.com. 300 IN RRSIG SOA 13 2 3600 20360101000000 20260101000000 49592 example.com. V220SWWoyKa/pisZZMjqSBAHxFMhoS3oQ0rDxf787CPLJyZQWwiR3mRk q96oBh85njMWn8dLCp3hYbeY0YP7qw==
+lab.example.com. 300 IN NSEC mail.example.com. NS RRSIG NSEC
+lab.example.com. 300 IN RRSIG NSEC 13 3 300 20360101000000 20260101000000 49592 example.com. xqbMUxdHf58dQhcwIRlnDr7gDXdJwBf7gJFDC6Xlyqsa0N0vj2IIAofx VJOZMnZ2JlC90uvERoibK28XD1FD1A==
+-- additional
+
+== zzz.example.com A
+-- answer
+-- authority
+example.com. 300 IN SOA ns1.example.com. hostmaster.example.com. 2026120701 7200 3600 1209600 300
+example.com. 300 IN RRSIG SOA 13 2 3600 20360101000000 20260101000000 49592 example.com. V220SWWoyKa/pisZZMjqSBAHxFMhoS3oQ0rDxf787CPLJyZQWwiR3mRk q96oBh85njMWn8dLCp3hYbeY0YP7qw==
+example.com. 300 IN NSEC _sip._tcp.example.com. NS SOA MX RRSIG NSEC DNSKEY
+example.com. 300 IN RRSIG NSEC 13 2 300 20360101000000 20260101000000 49592 example.com. s3Wto3+XErv4ovec0JEImAskex2dG6DwcGQ35duSllDlTxtNs987fCpj wB7ffcUlqzDcrxIvYhUpYE+g2LpyaA==
+www.example.com. 300 IN NSEC example.com. A AAAA RRSIG NSEC
+www.example.com. 300 IN RRSIG NSEC 13 3 300 20360101000000 20260101000000 49592 example.com. cYTS3a4rqA3OofseBaUnauVP5H2mZnNFBSIGaXK9kYCgt2EyxbDNSqlX xu7ou5ER52RDJ21tgMkBRFw1oJpAbA==
+-- additional

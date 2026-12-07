@@ -30,7 +30,7 @@ Group | Types
 [Services](srv) | SRV
 [Text and host information](text) | TXT, HINFO
 [Security policy](security) | CAA, TLSA
-DNSSEC | DNSKEY, DS, RRSIG, NSEC, NSEC3, NSEC3PARAM
+[DNSSEC](dnssec) | DNSKEY, RRSIG, DS, NSEC, NSEC3, NSEC3PARAM
 EDNS | OPT, which is never in a zone file
 
 The rest of the group pages are being written; this list links to each

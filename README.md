@@ -22,7 +22,8 @@
 Three DNS programs in Java, written to be read alongside the RFCs:
 
 * **JDNSS**, an authoritative server: answers for its zones, from BIND
-  zone files, over UDP, TCP, TLS (DoT) and HTTPS (DoH), with DNSSEC.
+  zone files, over UDP, TCP, TLS (DoT) and HTTPS (DoH), serving zones
+  signed with DNSSEC (NSEC or NSEC3).
 * **JDNSSResolver**, a recursive resolver: finds any answer, starting at
   the root servers or asking an upstream resolver, and caches it.
 * **JDNSSmDNS**, a Multicast DNS responder: answers for a `.local` name and

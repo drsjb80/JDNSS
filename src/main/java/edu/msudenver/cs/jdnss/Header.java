@@ -70,6 +70,11 @@ class Header {
         rcode = ErrorCodes.REFUSED.getCode();
     }
 
+    /** For a referral: the servers named in it are the authority, not us. */
+    void markNotAuthoritative() {
+        AA = false;
+    }
+
     void markNameError() {
         rcode = ErrorCodes.NAMEERROR.getCode();
     }

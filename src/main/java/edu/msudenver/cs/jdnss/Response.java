@@ -150,8 +150,48 @@ class Response {
             return;
         }
 
+        final String cut = findZoneCut(name);
+        if (cut != null && !(RRCode.DS == type && cut.equalsIgnoreCase(name))) {
+            refer(cut);
+            return;
+        }
+
         final ResolvedRecords resolvedRecords = resolveRecords(type, name);
         processResolvedRecords(resolvedRecords.name, type, resolvedRecords.records);
+    }
+
+    /*
+    RFC 1034 section 4.3.2, step 3b: NS records below the zone's own name
+    hand that part of the tree to other servers (a "delegation"), and the
+    place they start is a "zone cut".  Returns the cut at or above the name,
+    or null if the name is ours to answer for.
+    */
+    private String findZoneCut(final String name) {
+        String candidate = name;
+        while (isInZone(candidate) && !candidate.equalsIgnoreCase(zone.getName())) {
+            if (!zone.get(RRCode.NS, candidate).isEmpty()) {
+                return candidate;
+            }
+            candidate = candidate.substring(candidate.indexOf('.') + 1);
+        }
+        return null;
+    }
+
+    /*
+    A referral: no answer, and the child zone's servers in the authority
+    section, with their addresses ("glue") if we have them.  It isn't
+    authoritative, since the child zone's servers are the authority.  (The
+    DS record at a cut belongs to the parent zone, so a question for it is
+    answered, not referred.)
+    */
+    private void refer(final String cut) {
+        logger.debug("Referring a question at or below " + cut);
+        header.markNotAuthoritative();
+        for (RR nameServer : zone.get(RRCode.NS, cut)) {
+            authority = Utils.combine(authority, nameServer.getBytes(cut, minimum));
+            numAuthorities++;
+            createAorAAAA(nameServer.getString(), cut);
+        }
     }
 
     private boolean prepareQueryContext(final String name) {

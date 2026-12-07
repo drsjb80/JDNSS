@@ -14,8 +14,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Following CNAMEs (RFC 1034 section 4.3.2, step 3a), against a zone read
- * from text the way a zone file is.
+ * Following CNAMEs (RFC 1034 section 4.3.2, step 3a) and handing out
+ * referrals at a zone cut (step 3b), against a zone read from text the way
+ * a zone file is.
  */
 public class CnameAndReferralTest {
     private static final int TYPE_A = 1;
@@ -149,5 +150,38 @@ public class CnameAndReferralTest {
         DnsMessage reply = ask("loop1.example.com", TYPE_A);
 
         Assert.assertTrue(reply.answers().size() <= 8);
+    }
+
+    // ---- referrals ----
+
+    @Test
+    public void aNameBelowADelegationGetsAReferral() throws Exception {
+        DnsMessage reply = ask("www.lab.example.com", TYPE_A);
+
+        Assert.assertEquals(0, reply.rcode());
+        Assert.assertFalse("the child zone's servers are the authority", reply.isAuthoritative());
+        Assert.assertTrue(reply.answers().isEmpty());
+        Assert.assertEquals(List.of("lab.example.com 2 ns.lab.example.com"),
+                describe(reply.authorities()));
+        Assert.assertTrue("the glue address", describe(reply.additionals())
+                .contains("ns.lab.example.com 1"));
+    }
+
+    @Test
+    public void theDelegatedNameItselfGetsAReferral() throws Exception {
+        DnsMessage reply = ask("lab.example.com", TYPE_NS);
+
+        Assert.assertFalse(reply.isAuthoritative());
+        Assert.assertTrue(reply.answers().isEmpty());
+        Assert.assertEquals(List.of("lab.example.com 2 ns.lab.example.com"),
+                describe(reply.authorities()));
+    }
+
+    @Test
+    public void theZonesOwnNameServersAreAnAnswer() throws Exception {
+        DnsMessage reply = ask("example.com", TYPE_NS);
+
+        Assert.assertTrue(reply.isAuthoritative());
+        Assert.assertEquals(List.of("example.com 2 ns1.example.com"), describe(reply.answers()));
     }
 }

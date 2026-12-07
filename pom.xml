@@ -11,7 +11,7 @@
     <groupId>edu.msudenver.cs.jdnss</groupId>
     <artifactId>jdnss</artifactId>
     <packaging>jar</packaging>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
     <name>Java DNS Server</name>
     <url>https://github.com/drsjb80/JDNSS</url>
     <dependencies>

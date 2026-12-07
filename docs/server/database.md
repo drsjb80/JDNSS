@@ -108,7 +108,7 @@ Option | Use
 On macOS and Linux:
 
 ```sh
-java -cp target/jdnss-4.1.0.jar:postgresql-42.7.4.jar edu.msudenver.cs.jdnss.JDNSS \
+java -cp target/jdnss-4.1.1.jar:postgresql-42.7.4.jar edu.msudenver.cs.jdnss.JDNSS \
     --DBURL=jdbc:postgresql://localhost/dns --DBUser=jdnss --DBPass=secret \
     --IPaddresses=UDP@127.0.0.1@5300
 ```
@@ -126,7 +126,7 @@ allowed:
 sqlite3 zones.db < schema.sql
 sqlite3 zones.db < example.sql
 java --enable-native-access=ALL-UNNAMED \
-    -cp target/jdnss-4.1.0.jar:sqlite-jdbc-3.54.1.0.jar edu.msudenver.cs.jdnss.JDNSS \
+    -cp target/jdnss-4.1.1.jar:sqlite-jdbc-3.54.1.0.jar edu.msudenver.cs.jdnss.JDNSS \
     --DBURL=jdbc:sqlite:zones.db --IPaddresses=UDP@127.0.0.1@5300
 dig @127.0.0.1 -p 5300 www.example.com
 ```
@@ -161,7 +161,7 @@ To ship one jar, add the driver to `pom.xml` as a dependency with
 
 ```sh
 mvn -B clean package -DskipTests
-java -jar target/jdnss-4.1.0.jar --DBURL=jdbc:postgresql://localhost/dns ...
+java -jar target/jdnss-4.1.1.jar --DBURL=jdbc:postgresql://localhost/dns ...
 ```
 
 The shade plugin puts every runtime dependency into the jar, so

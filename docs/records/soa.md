@@ -62,7 +62,7 @@ MNAME (a name)  RNAME (a name)  SERIAL  REFRESH  RETRY  EXPIRE  MINIMUM
 Serve the zone:
 
 ```sh
-java -jar target/jdnss-4.1.0.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/soa/example.com
+java -jar target/jdnss-4.1.1.jar --IPaddresses=UDP@127.0.0.1@5300 docs/records/examples/soa/example.com
 ```
 
 Ask for the SOA, and dig shows all seven fields on one line:

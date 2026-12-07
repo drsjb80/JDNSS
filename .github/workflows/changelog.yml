@@ -3,14 +3,28 @@ name: Changelog
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# CHANGELOG.md is rebuilt from the notes of every GitHub release, so a
+# release's notes are where its entry is written.
+#
+# A release that CD publishes uses CD's GITHUB_TOKEN, and events made with
+# that token start no other workflows, so CD calls this one directly.  A
+# person publishing or editing a release's notes starts it through the
+# release event.
 on:
   release:
-    types: [published]
+    types: [published, edited]
+  workflow_call:
   workflow_dispatch:
 
 jobs:
   update-changelog:
     runs-on: ubuntu-latest
+    # A release edited while CD's call is still running would otherwise
+    # race it to push CHANGELOG.md.  On the job, not the workflow, so it
+    # also holds when CD calls this as a reusable workflow.
+    concurrency:
+      group: changelog
+      cancel-in-progress: false
     permissions:
       contents: write
 
@@ -32,7 +46,7 @@ jobs:
             gh api "repos/${{ github.repository }}/releases?per_page=100" --paginate --jq '.[]
               | select(.draft | not)
               | select(.prerelease | not)
-              | "## \(.tag_name) - \(.published_at[0:10])\n\n\(.body // \"No release notes.\")\n"'
+              | "## \(.tag_name) - \(.published_at[0:10])\n\n\(if (.body // "") == "" then "No release notes." else .body end)\n"'
           } > CHANGELOG.md
 
       - name: Commit changelog update

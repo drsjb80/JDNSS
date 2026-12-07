@@ -41,3 +41,12 @@ jobs:
         with:
           generate_release_notes: true
           files: target/jdnss-*.jar
+
+  changelog:
+    # Only after a tag's release is published; workflow_dispatch builds
+    # the jar without releasing it.
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/changelog.yml

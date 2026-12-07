@@ -5,13 +5,8 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.io.ByteArrayInputStream;
-import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Following CNAMEs (RFC 1034 section 4.3.2, step 3a) and handing out
@@ -43,37 +38,21 @@ public class CnameAndReferralTest {
             "lab      IN NS    ns.lab.example.com.",
             "ns.lab   IN A     192.0.2.200");
 
-    private Map<String, Zone> originalZones;
+    private ServedZones served;
 
     @Before
     public void setUp() throws Exception {
-        originalZones = new HashMap<>(liveZones());
-        liveZones().clear();
-        BindZone zone = new BindZone("example.com");
-        new Parser(new ByteArrayInputStream(ZONE.getBytes(StandardCharsets.UTF_8)), zone, null)
-                .RRs();
-        liveZones().put("example.com", zone);
+        served = new ServedZones();
+        served.add("example.com", ZONE);
     }
 
     @After
     public void tearDown() throws Exception {
-        liveZones().clear();
-        liveZones().putAll(originalZones);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Zone> liveZones() throws Exception {
-        Field field = JDNSS.class.getDeclaredField("bindZones");
-        field.setAccessible(true);
-        return (Map<String, Zone>) field.get(null);
+        served.restore();
     }
 
     private static DnsMessage ask(final String name, final int type) throws Exception {
-        byte[] question = new WireBytes().header(0x1234, 0, 1, 0, 0, 0)
-                .name(name).u16(type).u16(1).toByteArray();
-        Query query = new Query(question);
-        query.parseQueries("192.0.2.99");
-        return DnsMessage.parse(new Response(query, true).getBytes());
+        return ServedZones.ask(name, type);
     }
 
     /** Each record as "owner type data-name", data only for name-holding types. */

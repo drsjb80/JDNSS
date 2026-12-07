@@ -941,6 +941,32 @@ class Parser {
         return name + "." + origin;
     }
 
+    /**
+     * An NSEC3 salt: hex, or "-" for none (RFC 5155 section 3.3), which
+     * comes back empty.  A salt may be all digits or look like a name, so
+     * it's read as a plain word.
+     */
+    String getSalt() {
+        final int raw = getOneWord();
+        if ('-' == raw) {
+            return "";
+        }
+        if (StreamTokenizer.TT_WORD == raw && HEX_PATTERN.matcher(st.sval).matches()
+                && st.sval.length() % 2 == 0) {
+            return st.sval;
+        }
+        throw parseFailure("Expecting a salt in hexadecimal, or -, at line " + st.lineno());
+    }
+
+    /** A hashed name in NSEC3's base32hex (RFC 5155 section 3.3). */
+    String getBase32Hex() {
+        final String word = getWord();
+        if (!Base32Hex.isBase32Hex(word)) {
+            throw parseFailure("Expecting base32hex at line " + st.lineno());
+        }
+        return word;
+    }
+
     String getHex() {
         RRCode token = getNextToken();
         ensureToken(token, RRCode.HEX, "hexadecimal");

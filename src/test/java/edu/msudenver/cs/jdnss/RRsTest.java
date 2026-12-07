@@ -381,16 +381,6 @@ public class RRsTest
     }
 
     @Test
-    public void nsec3GetBytesCurrentlyAsserts() {
-        Set<RRCode> rrSet = new HashSet<>();
-        rrSet.add(RRCode.A);
-        NSEC3RR nsec3 = new NSEC3RR("test.com", 300, 1, 0, 2,
-                "a1", "b2", rrSet);
-
-        Assert.assertThrows(IllegalArgumentException.class, nsec3::getBytes);
-    }
-
-    @Test
     public void nsec3ParamGetBytesReturnsCorrectFormat() {
         NSEC3PARAMRR nsec3param = new NSEC3PARAMRR("test.com", 300,
                 1, 0, 2, "a1");

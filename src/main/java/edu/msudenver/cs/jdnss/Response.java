@@ -69,6 +69,13 @@ class Response {
             RRCode.NSEC3,
             RRCode.NSEC3PARAM);
 
+    // Enough for any real chain of CNAMEs, and a stop for a loop of them.
+    private static final int MAX_CNAME_CHAIN = 8;
+    // Set when the CNAMEs already in the answer are all there is to say,
+    // because the chain leaves the zone (or loops): a negative answer, with
+    // its SOA, would be about a name that isn't ours.
+    private boolean answerIsComplete = false;
+
     private static final class ResolvedRecords {
         private final String name;
         private final List<RR> records;
@@ -163,7 +170,9 @@ class Response {
     private ResolvedRecords resolveRecords(final RRCode type, final String name) {
         final Map.Entry<String, List<RR>> resolved = findRR(type, name);
         if (resolved.getValue().isEmpty()) {
-            noResourceRecord();
+            if (!answerIsComplete) {
+                noResourceRecord();
+            }
             return new ResolvedRecords(name, Collections.emptyList());
         }
 
@@ -532,8 +541,8 @@ class Response {
 
     private Map.Entry<String, List<RR>> handleMissingRecordLookup(final RRCode type,
                                                                   final String name) {
-        if (isAddressQueryType(type)) {
-            return lookForCNAME(type, name);
+        if (RRCode.CNAME != type) {
+            return followCNAMEs(type, name);
         }
 
         handleMissingRecord(type, name);
@@ -544,34 +553,48 @@ class Response {
         return EMPTY_RESULT;
     }
 
-    private boolean isAddressQueryType(final RRCode type) {
-        return ADDRESS_QUERY_TYPES.contains(type);
-    }
+    /*
+    RFC 1034 section 4.3.2, step 3a: a name with a CNAME has no other data,
+    so the answer is the CNAME followed by the answer for the name it points
+    to, which may have a CNAME of its own.  The chain stops at the edge of
+    the zone: the resolver asks the right servers about names outside it.
+    It also stops after a few links, so a loop of CNAMEs can't go on forever.
+    */
+    private Map.Entry<String, List<RR>> followCNAMEs(final RRCode type, final String name) {
+        String current = name;
 
-    private Map.Entry<String, List<RR>> lookForCNAME(final RRCode type, final String name) {
-        logger.traceEntry();
-        logger.debug("Looking for a CNAME for " + name);
+        for (int link = 0; link < MAX_CNAME_CHAIN; link++) {
+            final List<RR> cnames = zone.get(RRCode.CNAME, current);
+            if (cnames.isEmpty()) {
+                // RFC 6604: "no such name" is about the end of the chain.
+                handleMissingRecord(type, current);
+                return emptyResult();
+            }
 
-        final List<RR> u = zone.get(RRCode.CNAME, name);
-        if (u.isEmpty()) {
-            handleMissingRecord(type, name);
-            return emptyResult();
+            appendCnameRecord(current, cnames);
+            current = cnames.get(0).getString();
+
+            if (!isInZone(current)) {
+                answerIsComplete = true;
+                return emptyResult();
+            }
+
+            final List<RR> records = zone.get(type, current);
+            if (!records.isEmpty()) {
+                return Map.entry(current, records);
+            }
         }
 
-        return resolveCnameTarget(type, name, u);
-    }
-
-    private Map.Entry<String, List<RR>> resolveCnameTarget(final RRCode type,
-                                                           final String name,
-                                                           final List<RR> cnameRecords) {
-        final String targetName = cnameRecords.get(0).getString();
-        final List<RR> targetRecords = zone.get(type, targetName);
-        if (!targetRecords.isEmpty()) {
-            appendCnameRecord(name, cnameRecords);
-            return Map.entry(targetName, targetRecords);
-        }
-
+        logger.warn("Stopped following CNAMEs from " + name + ": too many, or a loop");
+        answerIsComplete = true;
         return emptyResult();
+    }
+
+    /** Whether a name is this zone's own name or below it. */
+    private boolean isInZone(final String name) {
+        final String lowerName = name.toLowerCase(Locale.ROOT);
+        final String apex = zone.getName().toLowerCase(Locale.ROOT);
+        return lowerName.equals(apex) || lowerName.endsWith("." + apex);
     }
 
     private void appendCnameRecord(final String name, final List<RR> cnameRecords) {

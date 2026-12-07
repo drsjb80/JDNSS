@@ -34,11 +34,13 @@ public class RecordExamplesTest {
             Map.entry("A", 1), Map.entry("NS", 2), Map.entry("CNAME", 5), Map.entry("SOA", 6),
             Map.entry("PTR", 12), Map.entry("HINFO", 13), Map.entry("MX", 15),
             Map.entry("TXT", 16), Map.entry("AAAA", 28), Map.entry("SRV", 33),
-            Map.entry("TLSA", 52), Map.entry("CAA", 257), Map.entry("ANY", 255));
+            Map.entry("TLSA", 52), Map.entry("CAA", 257), Map.entry("ANY", 255),
+            Map.entry("DS", 43), Map.entry("RRSIG", 46), Map.entry("NSEC", 47),
+            Map.entry("DNSKEY", 48), Map.entry("NSEC3", 50), Map.entry("NSEC3PARAM", 51));
     private static final int TYPE_OPT = 41;
 
     /** One "$ dig" block from a page: the question, and the lines shown after it. */
-    private record Example(String page, String command, String name, int type,
+    private record Example(String page, String command, String name, int type, boolean dnssec,
                            List<String> sections, List<String> expected) { }
 
     @Test
@@ -132,7 +134,7 @@ public class RecordExamplesTest {
     }
 
     /**
-     * Reads "$ dig @127.0.0.1 -p 5300 NAME [TYPE] +noall +answer ..." or
+     * Reads "$ dig @127.0.0.1 -p 5300 NAME [TYPE] [+dnssec] +noall +answer ..." or
      * "$ dig ... -x ADDRESS ...".  Only the dig options the pages use are
      * understood; any other is an error, so every example is checked.
      */
@@ -145,6 +147,7 @@ public class RecordExamplesTest {
         int type = TYPES.get("A");
         List<String> sections = new ArrayList<>();
         boolean noall = false;
+        boolean dnssec = false;
 
         for (int i = 0; i < words.size(); i++) {
             String word = words.get(i);
@@ -157,6 +160,9 @@ public class RecordExamplesTest {
                 type = TYPES.get("PTR");
             } else if ("+noall".equals(word)) {
                 noall = true;
+            } else if ("+dnssec".equals(word)) {
+                // Sets the DO bit: send DNSSEC records too.
+                dnssec = true;
             } else if (List.of("+answer", "+authority", "+additional").contains(word)) {
                 sections.add(word.substring(1));
             } else if (word.startsWith("+") || word.startsWith("-")) {
@@ -176,14 +182,16 @@ public class RecordExamplesTest {
             throw new AssertionError(page + ": an example needs a name, +noall and a section, "
                     + "such as +answer: " + command);
         }
-        return new Example(page, command, name, type, sections,
+        return new Example(page, command, name, type, dnssec, sections,
                 block.subList(1, block.size()));
     }
 
     // ---- writing a reply the way dig does ----
 
     private static List<String> digOutput(final Example example) throws Exception {
-        DnsMessage reply = ServedZones.ask(example.name(), example.type());
+        DnsMessage reply = example.dnssec()
+                ? ServedZones.askWithDnssec(example.name(), example.type())
+                : ServedZones.ask(example.name(), example.type());
         List<String> lines = new ArrayList<>();
         // dig prints the sections in this order, whatever order they were asked for in.
         if (example.sections().contains("answer")) {

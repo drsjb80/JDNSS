@@ -2,6 +2,57 @@
 
 All notable changes to this project are documented in this file.
 
+## v4.0.0 - 2026-12-07
+
+Everything since v3.0 (166 commits). JDNSS needs Java 21 or later; run it with `java -jar jdnss-4.0.0.jar`.
+
+### Breaking changes
+
+- **Zones come only from zone files.** The database zone source and its options, `--DBClass`, `--DBURL`, `--DBUser` and `--DBPass`, are gone; a command line that uses them fails.
+- **DoH answers a bad request with 400**, not 500, and keeps 500 for the server's own faults. A POST body is read only up to 65535 bytes.
+- **DoH answers are never truncated** (RFC 8484 section 5), whether binary or JSON.
+
+### Highlights
+
+- **JDNSSResolver**, a separate resolver program. It forwards to upstream servers given with `--forwarders`, or resolves from the root servers without them, caching answers and referrals. It keeps to a CIDR allow list of clients and an upstream transport hardened against spoofing.
+- **JDNSSmDNS**, a multicast DNS responder (RFC 6762) for a `.local` host name over IPv4 and IPv6. It probes, announces and defends its name, answers plain clients such as dig, and can advertise a DNS-SD service (`--serviceType` and related options).
+- **DNSSEC**: signed zones in either layout `dnssec-signzone` writes; NSEC and NSEC3 proofs for "no such name" and "no data"; DS records and signed referrals; signature checking with `--dnssecValidationEnabled` and strict mode with `--dnssecRefuseUnsigned`.
+- **New record types**: SRV, TLSA, CAA and DS, plus NSEC3 and NSEC3PARAM.
+- **Documentation site** on GitHub Pages, with a tested example for each group of records.
+
+### DNS behavior
+
+- Names match in any case, and only within their own zone.
+- Delegated names get a referral; CNAME chains are followed for any question type.
+- ANY gets the small HINFO answer RFC 8482 describes.
+- A name with no records but names below it exists (no data, not no such name).
+- Unknown record types are answered rather than dropped (RFC 3597).
+- Negative answers carry the SOA with the shorter of its TTL and minimum.
+- SRV answers carry their targets' addresses in the additional section.
+- Zone transfers (AXFR, IXFR) are refused cleanly.
+
+### EDNS, cookies and transports
+
+- JDNSS builds its own OPT record instead of echoing the client's, and keeps it in a FORMERR reply.
+- UDP replies never exceed what the client can take or the 1232 bytes JDNSS advertises; larger ones are truncated so the client retries over TCP.
+- DNS cookies (RFC 7873): stale ones are answered normally, malformed ones get FORMERR, a cookie-only query gets a server cookie, and DoH keys cookies on the client's IP, not its source port.
+- Requests that are malformed, have several questions, or use an unknown opcode get the right error instead of failing an assertion.
+- Listeners exit at startup if their port is taken; idle TCP clients time out.
+- The DoH JSON API accepts a type as a name, a number from 1 to 65535, or `TYPEnnn`.
+
+### Zone files
+
+- TXT strings may run over several lines in parentheses and be longer than 255 bytes, and every string is kept.
+- The parser reads names spelled with hex digits (`cafe`), a target of `.`, IPv6 addresses with zero groups, CAA with a bare tag, and base64 that looks like numbers.
+- A record's own TTL may be lower than the SOA's, and an SOA with no TTL uses its minimum field.
+
+### Code and build
+
+- Lombok is gone: messages, headers, questions, the OPT record, records and settings are immutable Java records.
+- Maven is the only build (a brief move to Gradle was undone).
+- New tests: unit and integration tests throughout, a system-test script against the real server, and ISC's DNS compliance checker in CI.
+
+
 ## v3.0 - 2026-05-29
 
 Baseline for this summary: historical 2.1 version commit 2a51d34 (no v2.1.0 tag exists in the repository history).
@@ -57,3 +108,5 @@ Baseline for this summary: historical 2.1 version commit 2a51d34 (no v2.1.0 tag 
 - Coverage expansion and regression tests for edge-case protocol handling.
 - DoH feature completion and polish.
 - CI/CD modernization and release-process automation.
+
+

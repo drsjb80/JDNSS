@@ -222,6 +222,24 @@ public class ParserTest {
     }
 
     @Test
+    public void aTargetOfADotIsTheRoot() throws Exception {
+        // A null MX (RFC 7505) and an SRV for a service not offered
+        // (RFC 2782) both point at ".", the root: a name of no labels.
+        String zoneText = String.join("\n",
+                "$ORIGIN example.com.",
+                "@ IN SOA ns1.example.com. hostmaster.example.com. ( 1 7200 3600 1209600 3600 )",
+                "www MX 0 .",
+                "_pop3._tcp SRV 0 0 0 .");
+
+        BindZone zone = parseZone(zoneText, "example.com");
+
+        Assert.assertArrayEquals(new byte[] {0, 0, 0},
+                zone.get(RRCode.MX, "www.example.com").get(0).getBytes());
+        Assert.assertArrayEquals(new byte[] {0, 0, 0, 0, 0, 0, 0},
+                zone.get(RRCode.SRV, "_pop3._tcp.example.com").get(0).getBytes());
+    }
+
+    @Test
     public void originDirectiveChangesSubsequentRelativeNames() throws Exception {
         String zoneText = String.join("\n",
                 "$ORIGIN test.com.",

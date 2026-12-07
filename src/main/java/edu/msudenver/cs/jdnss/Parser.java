@@ -149,10 +149,14 @@ class Parser {
 
         /*
         ** putting 0-9 into wordChars doesn't work unless one
-        ** first makes them ordinary.  weird.
+        ** first makes them ordinary.  weird.  It's because StreamTokenizer
+        ** reads numbers by default, and digits and '.' stay part of a
+        ** number until made ordinary: a lone "." (the root, as in
+        ** "MX 0 .") was read as the number 0.
         */
         st.ordinaryChars('0', '9');
         st.wordChars('0', '9');
+        st.ordinaryChar('.');
         st.wordChars('.', '.');
         st.wordChars(':', ':');
         st.wordChars('$', '$');
@@ -281,6 +285,13 @@ class Parser {
     }
 
     private RRCode matchFqdnToken(final String tokenText) {
+        // A lone dot is the root, the end of every name.  It's kept as "."
+        // since taking off the final dot, as below, would leave nothing.
+        if (".".equals(tokenText)) {
+            stringValue = ".";
+            logger.traceExit("DN");
+            return RRCode.DN;
+        }
         if (FQDN_PATTERN.matcher(tokenText).matches()) {
             stringValue = tokenText.replaceFirst("\\.$", "");
             logger.trace(stringValue);

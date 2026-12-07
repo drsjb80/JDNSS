@@ -24,6 +24,11 @@ final class DnsNameCodec {
      * @return the converted form in bytes
      */
     static byte[] convertString(@NonNull final String s) {
+        // The root, as in a null MX ("MX 0 ."): no labels, only the zero
+        // that ends every name.
+        if (".".equals(s)) {
+            return new byte[] {0};
+        }
         if (s.equals("")) {
             failIllegalArgument("domain name must not be empty");
         }

@@ -782,6 +782,20 @@ class Parser {
         return stringValue;
     }
 
+    /**
+     * One or more quoted strings, as in TXT "first" "second".  Reads one
+     * token past the last string, then pushes it back for the next record.
+     */
+    List<String> getStrings() {
+        final List<String> strings = new ArrayList<>();
+        strings.add(getString());
+        while (RRCode.STRING == getNextToken()) {
+            strings.add(stringValue);
+        }
+        st.pushBack();
+        return strings;
+    }
+
     String getDomain() {
         RRCode token = getNextToken();
         ensureToken(token, RRCode.DN, "domain");

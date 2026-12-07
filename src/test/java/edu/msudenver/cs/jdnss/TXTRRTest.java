@@ -3,6 +3,8 @@ package edu.msudenver.cs.jdnss;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.util.List;
+
 public class TXTRRTest {
     @Test
     public void constructorStoresText() {
@@ -55,5 +57,39 @@ public class TXTRRTest {
         byte[] bytes = txt.getBytes();
         Assert.assertNotNull(bytes);
         Assert.assertTrue("Should handle special characters", bytes.length > 0);
+    }
+
+    @Test
+    public void severalStringsGoOutEachWithItsLength() {
+        TXTRR txt = new TXTRR("example.com", 3600, List.of("ab", "", "c"));
+
+        Assert.assertArrayEquals(new byte[] {2, 'a', 'b', 0, 1, 'c'}, txt.getBytes());
+        Assert.assertEquals("joined, as SPF reads them (RFC 7208 section 3.3)",
+                "abc", txt.getString());
+    }
+
+    @Test
+    public void textLongerThan255BytesIsSplit() {
+        // Such as a DKIM key: one string can hold only 255 bytes.
+        byte[] bytes = new TXTRR("example.com", 3600, "a".repeat(300)).getBytes();
+
+        Assert.assertEquals(1 + 255 + 1 + 45, bytes.length);
+        Assert.assertEquals(255, bytes[0] & 0xff);
+        Assert.assertEquals(45, bytes[256]);
+    }
+
+    @Test
+    public void aSplitNeverCutsACharacterInHalf() {
+        // 254 a's then a two-byte e-acute: the e-acute goes in the second string.
+        byte[] bytes = new TXTRR("example.com", 3600, "a".repeat(254) + "\u00e9").getBytes();
+
+        Assert.assertEquals(254, bytes[0] & 0xff);
+        Assert.assertEquals(2, bytes[255]);
+    }
+
+    @Test
+    public void recordsWithDifferentStringsAreDifferent() {
+        Assert.assertNotEquals(new TXTRR("example.com", 3600, List.of("a", "b")),
+                new TXTRR("example.com", 3600, List.of("ab")));
     }
 }

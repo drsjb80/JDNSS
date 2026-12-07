@@ -184,7 +184,6 @@ public class UtilsTest
         Assert.assertTrue (Arrays.equals (Utils.toCS ("this"),
             new byte[]{(byte) 4, 't', 'h', 'i', 's'}));
 
-        expectAssertionError(() -> Utils.toCS (""));
         expectNullPointerException(() -> Utils.toCS (null));
     }
 
@@ -287,6 +286,19 @@ public class UtilsTest
         Assert.assertEquals("example.com", Utils.findLongest(zones, "EXAMPLE.COM"));
         Assert.assertNull("badexample.com ends in the same letters, not labels",
                 Utils.findLongest(Set.of("example.com"), "badexample.com"));
+    }
+
+    @Test
+    public void characterStringsCanBeEmptyOrUpTo255Bytes() {
+        // RFC 1035 section 3.3: a length byte, then up to 255 bytes.
+        Assert.assertArrayEquals(new byte[] {0}, Utils.toCS(""));
+        Assert.assertEquals(256, Utils.toCS("a".repeat(255)).length);
+        Assert.assertThrows(IllegalArgumentException.class, () -> Utils.toCS("a".repeat(256)));
+    }
+
+    @Test
+    public void characterStringsAreUtf8() {
+        Assert.assertArrayEquals(new byte[] {2, (byte) 0xc3, (byte) 0xa9}, Utils.toCS("\u00e9"));
     }
 
     @Test

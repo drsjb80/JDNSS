@@ -267,12 +267,20 @@ final class Utils {
      * @return the converted form in bytes
      */
     static byte[] toCS(@NonNull final String s) {
-        assert !s.equals("");
+        // RFC 1035 section 3.3: a <character-string> is a length byte and
+        // then that many bytes, so 0 to 255 of them.  Text is sent as
+        // UTF-8, so a non-ASCII character takes more than one byte.
+        final byte[] text = s.getBytes(StandardCharsets.UTF_8);
+        if (text.length > MAX_CHARACTER_STRING) {
+            failIllegalArgument("a string in a record can be at most 255 bytes: " + s);
+        }
 
         byte[] a = new byte[1];
-        a[0] = getByte(s.length(), 1);
-        return combine(a, s.getBytes(StandardCharsets.US_ASCII));
+        a[0] = (byte) text.length;
+        return combine(a, text);
     }
+
+    static final int MAX_CHARACTER_STRING = 255;
 
     /**
      * Combine two byte arrays into one

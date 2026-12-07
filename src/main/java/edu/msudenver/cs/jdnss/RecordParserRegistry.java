@@ -50,7 +50,7 @@ final class RecordParserRegistry {
 
         REGISTRY.put(RRCode.TXT, (parser, context) ->
             context.getZone().add(context.getCurrentName(),
-                new TXTRR(context.getCurrentName(), context.getCurrentTTL(), parser.getString()))
+                new TXTRR(context.getCurrentName(), context.getCurrentTTL(), parser.getStrings()))
         );
 
         REGISTRY.put(RRCode.PTR, (parser, context) ->

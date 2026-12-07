@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## v4.1.1 - 2026-12-07
+
+**Full Changelog**: https://github.com/drsjb80/JDNSS/compare/v4.1.0...v4.1.1
+
 ## v4.1.0 - 2026-12-07
 
 ## Highlights

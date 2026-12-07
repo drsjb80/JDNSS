@@ -40,7 +40,9 @@ public class ParserTest {
     }
 
     @Test
-    public void soaTtlActsAsFloorForExplicitRecordTtl() throws Exception {
+    public void anExplicitTtlWinsOverTheSoasTtl() throws Exception {
+        // RFC 1035 section 5.1: a TTL on the line is the record's TTL, even
+        // one lower than the SOA's.  It was once raised to the SOA's TTL.
         String zoneText = String.join("\n",
                 "$ORIGIN test.com.",
                 "@ 3600 IN SOA ns1.test.com. hostmaster.test.com. ( 1 7200 3600 1209600 3600 )",
@@ -50,7 +52,23 @@ public class ParserTest {
         List<RR> aRecords = zone.get(RRCode.A, "www.test.com");
 
         Assert.assertEquals(1, aRecords.size());
-        Assert.assertEquals(3600, aRecords.get(0).getTtl());
+        Assert.assertEquals(100, aRecords.get(0).getTtl());
+    }
+
+    @Test
+    public void anExplicitTtlWinsOverTheZoneTtl() throws Exception {
+        String zoneText = String.join("\n",
+                "$ORIGIN test.com.",
+                "$TTL 3600",
+                "@ IN SOA ns1.test.com. hostmaster.test.com. ( 1 7200 3600 1209600 3600 )",
+                "changing 60 IN A 192.168.1.2",
+                "after IN A 192.168.1.3");
+
+        BindZone zone = parseZone(zoneText, "test.com");
+
+        Assert.assertEquals(60, zone.get(RRCode.A, "changing.test.com").get(0).getTtl());
+        Assert.assertEquals("the next line is back to $TTL",
+                3600, zone.get(RRCode.A, "after.test.com").get(0).getTtl());
     }
 
     @Test

@@ -554,8 +554,11 @@ class Parser {
     }
 
     private int CalcTTL() {
+        // A TTL written on the line is the record's own (RFC 1035 section
+        // 5.1), even if it is lower than the SOA's: a record that is about
+        // to change is given a short TTL so caches let go of it quickly.
         if (currentTTL != -1) {
-            return Math.max(SOATTL, currentTTL);
+            return currentTTL;
         } else if (globalTTL != -1) {
             return globalTTL;
         } else if (SOATTL != -1) {

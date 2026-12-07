@@ -261,7 +261,7 @@ class Response {
 
     private void noResourceRecord() {
         logger.traceEntry();
-        authority = Utils.combine(authority, SOA.getBytes(zone.getName(), minimum));
+        authority = Utils.combine(authority, SOA.getNegativeAnswerBytes(zone.getName()));
         numAuthorities = 1;
         maybeAppendDnssecNegativeResponseMaterial();
         logger.traceExit();

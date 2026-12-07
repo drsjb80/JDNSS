@@ -7,17 +7,19 @@ import org.junit.Test;
 
 /**
  * Finding the zone and the records a question is about: names match
- * whatever their case, and a zone holds only names that end in its whole
- * name.
+ * whatever their case, a zone holds only names that end in its whole
+ * name, and a negative answer says how long it may be remembered.
  */
 public class ZoneLookupTest {
     private static final int TYPE_A = 1;
+    private static final int TYPE_AAAA = 28;
 
     private ServedZones served;
 
     @Before
     public void setUp() throws Exception {
         served = new ServedZones();
+        // The SOA's TTL (3600) is longer than its minimum field (300).
         served.add("example.com", String.join("\n",
                 "$ORIGIN example.com.",
                 "$TTL 3600",
@@ -53,5 +55,20 @@ public class ZoneLookupTest {
         DnsMessage reply = ServedZones.ask("badexample.com", TYPE_A);
 
         Assert.assertEquals(ErrorCodes.REFUSED.getCode(), reply.rcode());
+    }
+
+    @Test
+    public void aNegativeAnswerLastsNoLongerThanTheSoasMinimum() throws Exception {
+        // RFC 2308 section 3: the lesser of the SOA's TTL and its minimum.
+        DnsMessage noSuchName = ServedZones.ask("nothere.example.com", TYPE_A);
+        DnsMessage noData = ServedZones.ask("www.example.com", TYPE_AAAA);
+
+        Assert.assertEquals(300, noSuchName.authorities().get(0).ttl());
+        Assert.assertEquals(300, noData.authorities().get(0).ttl());
+    }
+
+    @Test
+    public void theSoaItselfKeepsItsOwnTtl() throws Exception {
+        Assert.assertEquals(3600, ServedZones.ask("example.com", 6).answers().get(0).ttl());
     }
 }

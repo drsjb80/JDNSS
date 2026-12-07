@@ -60,7 +60,11 @@ abstract class RR {
      * @return the resource record to put in the response
      */
     public byte[] getBytes(final String question, final int TTLminimum) {
-        final int minttl = ttl == 0 ? TTLminimum : ttl;
+        return getBytesWithTtl(question, ttl == 0 ? TTLminimum : ttl);
+    }
+
+    /** The record as it goes on the wire, with the given TTL. */
+    byte[] getBytesWithTtl(final String question, final int minttl) {
         final byte[] name = DnsNameCodec.convertString(question);
         final byte[] rdata = getBytes();
         final int rdatalen = rdata.length;

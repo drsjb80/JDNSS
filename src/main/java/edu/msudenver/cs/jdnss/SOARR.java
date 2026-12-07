@@ -31,6 +31,16 @@ class SOARR extends RR {
         this.minimum = minimum;
     }
 
+    /**
+     * The SOA for the authority section of a negative answer ("no such
+     * name", or no records of the type asked for).  RFC 2308 section 3:
+     * that answer may be remembered for the lesser of the SOA's own TTL and
+     * its minimum field, and the SOA goes out with that TTL to say so.
+     */
+    byte[] getNegativeAnswerBytes(final String question) {
+        return getBytesWithTtl(question, Math.min(getTtl(), minimum));
+    }
+
     @Override
     protected byte[] getBytes() {
         byte[] a = DnsNameCodec.convertString(server);

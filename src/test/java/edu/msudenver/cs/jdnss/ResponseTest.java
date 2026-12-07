@@ -87,7 +87,7 @@ public class ResponseTest {
 
         final byte[] result = new Response(txtQuery, true).getBytes();
 
-        Assert.assertEquals(ErrorCodes.NOERROR.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(ErrorCodes.NOERROR.code, unsignedByte(result[3]) & 0x0f);
         Assert.assertEquals(0, readUInt16(result, 6));
         Assert.assertEquals(1, readUInt16(result, 8));
     }
@@ -99,7 +99,7 @@ public class ResponseTest {
 
         final byte[] result = new Response(mxQuery, true).getBytes();
 
-        Assert.assertEquals(ErrorCodes.NAMEERROR.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(ErrorCodes.NAMEERROR.code, unsignedByte(result[3]) & 0x0f);
         Assert.assertEquals(0, readUInt16(result, 6));
         Assert.assertEquals(1, readUInt16(result, 8));
     }
@@ -132,7 +132,7 @@ public class ResponseTest {
         final byte[] result = new Response(cookieQuery, true).getBytes();
         final int optOffset = result.length - (11 + 4 + 16);
 
-        Assert.assertEquals(ErrorCodes.NOERROR.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(ErrorCodes.NOERROR.code, unsignedByte(result[3]) & 0x0f);
         Assert.assertEquals(0, unsignedByte(result[optOffset + 5])); // extended RCODE
         Assert.assertEquals(1, readUInt16(result, 6));
     }
@@ -146,7 +146,7 @@ public class ResponseTest {
 
         final byte[] result = new Response(cookieQuery, true).getBytes();
 
-        Assert.assertEquals(ErrorCodes.FORMERROR.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(ErrorCodes.FORMERROR.code, unsignedByte(result[3]) & 0x0f);
         Assert.assertEquals(0, readUInt16(result, 6));
         Assert.assertEquals(0, readUInt16(result, 8));
     }
@@ -182,7 +182,7 @@ public class ResponseTest {
         Assert.assertNotNull(result);
         Assert.assertEquals(0x80, unsignedByte(result[2]) & 0x80);
         Assert.assertEquals(0, unsignedByte(result[3]) & 0x80);
-        Assert.assertEquals(ErrorCodes.REFUSED.getCode(), unsignedByte(result[3]) & 0x0f);
+        Assert.assertEquals(ErrorCodes.REFUSED.code, unsignedByte(result[3]) & 0x0f);
         Assert.assertEquals(1, readUInt16(result, 4));
         Assert.assertEquals(0, readUInt16(result, 6));
         Assert.assertEquals(0, readUInt16(result, 8));

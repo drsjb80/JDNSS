@@ -58,7 +58,7 @@ public class ServiceAnswersTest {
 
     @Test
     public void anyForANameThatDoesNotExistIsNoSuchName() throws Exception {
-        Assert.assertEquals(ErrorCodes.NAMEERROR.getCode(),
+        Assert.assertEquals(ErrorCodes.NAMEERROR.code,
                 ServedZones.ask("nothere.example.com", 255).rcode());
     }
 
@@ -99,7 +99,7 @@ public class ServiceAnswersTest {
 
     @Test
     public void aNameWithNothingBelowItStillDoesNotExist() throws Exception {
-        Assert.assertEquals(ErrorCodes.NAMEERROR.getCode(),
+        Assert.assertEquals(ErrorCodes.NAMEERROR.code,
                 ServedZones.ask("_tcp.example.com", TYPE_SRV).rcode());
     }
 }

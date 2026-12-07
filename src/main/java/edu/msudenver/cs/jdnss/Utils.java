@@ -1,6 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.NonNull;
 import org.apache.logging.log4j.Logger;
 
 import java.nio.charset.StandardCharsets;
@@ -23,7 +22,7 @@ final class Utils {
      * Ignoring case, find the String in the Set that
      * matches the end of s, and is the longest that does so.
      */
-    static String findLongest(@NonNull final Set<String> e, @NonNull final String s) {
+    static String findLongest(final Set<String> e, final String s) {
         assert !e.isEmpty();
         assert !s.equals("");
 
@@ -266,7 +265,7 @@ final class Utils {
      * @param s the original String
      * @return the converted form in bytes
      */
-    static byte[] toCS(@NonNull final String s) {
+    static byte[] toCS(final String s) {
         // RFC 1035 section 3.3: a <character-string> is a length byte and
         // then that many bytes, so 0 to 255 of them.  Text is sent as
         // UTF-8, so a non-ASCII character takes more than one byte.
@@ -322,7 +321,7 @@ final class Utils {
         return temp;
     }
 
-    static byte[] trimByteArray(@NonNull final byte[] old, final int length) {
+    static byte[] trimByteArray(final byte[] old, final int length) {
         if (length <= 0 || length > old.length) {
             failIllegalArgument(length + " is invalid");
         }
@@ -337,7 +336,7 @@ final class Utils {
     /**
      * split the sting using the dots and reassemble backwards.
      */
-    static String reverseIP(@NonNull final String s) {
+    static String reverseIP(final String s) {
         String[] a = s.split("\\.");
 
         // all dots
@@ -354,7 +353,7 @@ final class Utils {
      * @param s String to reverse
      * @return The reversed string
      */
-    public static String reverse(@NonNull final String s) {
+    public static String reverse(final String s) {
         return new StringBuilder(s).reverse().toString();
     }
 
@@ -365,7 +364,7 @@ final class Utils {
      * @param c what to search for
      * @return the number of matches
      */
-    static int count(@NonNull final String s, @NonNull final String c) {
+    static int count(final String s, final String c) {
         if (s.equals("")) return 0;
         if (c.equals("")) return 0;
 

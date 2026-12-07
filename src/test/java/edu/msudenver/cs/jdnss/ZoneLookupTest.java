@@ -54,7 +54,7 @@ public class ZoneLookupTest {
         // badexample.com isn't below example.com: it's not ours to answer for.
         DnsMessage reply = ServedZones.ask("badexample.com", TYPE_A);
 
-        Assert.assertEquals(ErrorCodes.REFUSED.getCode(), reply.rcode());
+        Assert.assertEquals(ErrorCodes.REFUSED.code, reply.rcode());
     }
 
     @Test

@@ -29,11 +29,11 @@ final class RecursiveQueryHandler implements QueryHandler {
     private static final int TYPE_AXFR = 252;
     private static final int TYPE_ANY = 255;
 
-    private static final int NOERROR = ErrorCodes.NOERROR.getCode();
-    private static final int FORMERR = ErrorCodes.FORMERROR.getCode();
-    private static final int SERVFAIL = ErrorCodes.SERVFAIL.getCode();
-    private static final int NOTIMP = ErrorCodes.NOTIMPL.getCode();
-    private static final int REFUSED = ErrorCodes.REFUSED.getCode();
+    private static final int NOERROR = ErrorCodes.NOERROR.code;
+    private static final int FORMERR = ErrorCodes.FORMERROR.code;
+    private static final int SERVFAIL = ErrorCodes.SERVFAIL.code;
+    private static final int NOTIMP = ErrorCodes.NOTIMPL.code;
+    private static final int REFUSED = ErrorCodes.REFUSED.code;
     // An extended RCODE (RFC 6891): too big for the header, so ResolverReply
     // puts its upper bits in the OPT record.
     private static final int BADVERS = 16;

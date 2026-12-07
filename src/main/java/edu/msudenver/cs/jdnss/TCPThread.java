@@ -104,7 +104,7 @@ final class TCPThread implements Runnable {
             return handler.handle(q, socket.getInetAddress(), false);
         } catch (RuntimeException | AssertionError e) {
             logger.error("Failed to answer a query from {}", socket.getInetAddress(), e);
-            return ResolverReply.headerOnly(q.getBuffer(), ErrorCodes.SERVFAIL.getCode());
+            return ResolverReply.headerOnly(q.getBuffer(), ErrorCodes.SERVFAIL.code);
         }
     }
 

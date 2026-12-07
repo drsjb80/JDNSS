@@ -56,7 +56,7 @@ class UDPThread implements Runnable
             return handler.handle(query, address, true);
         } catch (RuntimeException | AssertionError e) {
             logger.error("Failed to answer a query from {}", address, e);
-            return ResolverReply.headerOnly(query.getBuffer(), ErrorCodes.SERVFAIL.getCode());
+            return ResolverReply.headerOnly(query.getBuffer(), ErrorCodes.SERVFAIL.code);
         }
     }
 

@@ -1,6 +1,8 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.*;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.ToString;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Arrays;
@@ -67,7 +69,7 @@ class Header {
 
     void markRefused() {
         AA = false;
-        rcode = ErrorCodes.REFUSED.getCode();
+        rcode = ErrorCodes.REFUSED.code;
     }
 
     /** For a referral: the servers named in it are the authority, not us. */
@@ -76,27 +78,27 @@ class Header {
     }
 
     void markNameError() {
-        rcode = ErrorCodes.NAMEERROR.getCode();
+        rcode = ErrorCodes.NAMEERROR.code;
     }
 
     void markNoError() {
-        rcode = ErrorCodes.NOERROR.getCode();
+        rcode = ErrorCodes.NOERROR.code;
     }
 
     void markFormatError() {
-        rcode = ErrorCodes.FORMERROR.getCode();
+        rcode = ErrorCodes.FORMERROR.code;
     }
 
     void markNotImplemented() {
-        rcode = ErrorCodes.NOTIMPL.getCode();
+        rcode = ErrorCodes.NOTIMPL.code;
     }
 
     void markYxrrset() {
-        rcode = ErrorCodes.YXRRSET.getCode();
+        rcode = ErrorCodes.YXRRSET.code;
     }
 
     void markServerError() {
-        rcode = ErrorCodes.SERVFAIL.getCode();
+        rcode = ErrorCodes.SERVFAIL.code;
     }
 
     void build() {
@@ -133,7 +135,7 @@ class Header {
     private void checkValidity() {
         boolean good = false;
         for (ErrorCodes errorCode : ErrorCodes.values()) {
-            if (rcode == errorCode.getCode()) {
+            if (rcode == errorCode.code) {
                 good = true;
                 break;
             }
@@ -175,10 +177,10 @@ class Header {
         // A query's RCODE has no meaning, and this field is where Query
         // records problems it finds (FORMERR, NOTIMP), so start from
         // NOERROR rather than trusting whatever the client sent.
-        rcode =   ErrorCodes.NOERROR.getCode();
+        rcode =   ErrorCodes.NOERROR.code;
     }
 
-    Header(@NonNull final Header requestHeader) {
+    Header(final Header requestHeader) {
         this(requestHeader, requestHeader.numQuestions);
     }
 
@@ -186,7 +188,7 @@ class Header {
      * @param numQuestions how many questions the reply echoes, which can
      *                     be fewer than the request claimed if it was malformed
      */
-    Header(@NonNull final Header requestHeader, final int numQuestions) {
+    Header(final Header requestHeader, final int numQuestions) {
         this.id = requestHeader.id;
         this.opcode = requestHeader.opcode;
         this.numQuestions = numQuestions;
@@ -194,7 +196,7 @@ class Header {
         numAnswers = 0;
         numAuthorities = 0;
         numAdditionals = 0;
-        rcode = ErrorCodes.NOERROR.getCode();
+        rcode = ErrorCodes.NOERROR.code;
         TC = false;
 
         // Response defaults: QR/AA set, RA unset.

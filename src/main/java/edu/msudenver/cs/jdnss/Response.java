@@ -1,7 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.NonNull;
-import lombok.ToString;
 import org.apache.logging.log4j.Logger;
 
 import java.util.*;
@@ -10,7 +8,6 @@ enum ResponseSection {
     ANSWER, ADDITIONAL, AUTHORITY
 }
 
-@ToString
 class Response {
     private final Logger logger = JDNSS.logger;
     private static final Set<RRCode> ADDRESS_QUERY_TYPES = EnumSet.of(RRCode.A, RRCode.AAAA);
@@ -76,11 +73,11 @@ class Response {
         not BADVERS as well.
         */
         final int requestError = query.getHeader().getRcode();
-        final boolean rejected = ErrorCodes.NOERROR.getCode() != requestError;
+        final boolean rejected = ErrorCodes.NOERROR.code != requestError;
         this.optRecord = query.getOptrr();
         this.reportBadVersion = !rejected;
 
-        if (ErrorCodes.NOTIMPL.getCode() == requestError) {
+        if (ErrorCodes.NOTIMPL.code == requestError) {
             header.markNotImplemented();
         } else if (rejected) {
             header.markFormatError();
@@ -463,7 +460,7 @@ class Response {
         createAdditionals(dnsKeyArrayList, name);
     }
 
-    private boolean setZone(@NonNull final String name) {
+    private boolean setZone(final String name) {
         zone = JDNSS.getZone(name);
         if (zone.isEmpty()) {
             logger.debug("Zone lookup of " + name + " failed");
@@ -492,7 +489,7 @@ class Response {
      * Given a zone and an MX or NS hostname, see if there is an A or AAAA
      * record we can also send back...
      */
-    private void createAorAAAA(@NonNull final String host, @NonNull final String name) {
+    private void createAorAAAA(final String host, final String name) {
         logger.traceEntry();
 
         for (RRCode rrCode: ADDRESS_QUERY_TYPES) {

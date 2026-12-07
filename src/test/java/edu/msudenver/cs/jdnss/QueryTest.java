@@ -87,7 +87,7 @@ public class QueryTest
         Query malformedQuery = new Query(malformed);
         malformedQuery.parseQueries("/0:0:0:0:0:");
 
-        Assert.assertEquals(ErrorCodes.FORMERROR.getCode(),
+        Assert.assertEquals(ErrorCodes.FORMERROR.code,
                 malformedQuery.getHeader().getRcode());
         // The 9-byte cookie option now runs past the OPT record's end, so the
         // OPT is rejected whole and no server cookie is made.

@@ -1,7 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.Getter;
-
 enum ErrorCodes {
     NOERROR(0),
     FORMERROR(1),
@@ -11,9 +9,8 @@ enum ErrorCodes {
     REFUSED(5),
     YXRRSET(7);
 
-    @Getter
-    final
-    int code;
+    /** The value in a header's RCODE field. */
+    final int code;
 
     ErrorCodes(int code) {
         this.code = code;

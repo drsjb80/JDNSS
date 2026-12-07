@@ -120,7 +120,7 @@ public class CnameAndReferralTest {
 
         Assert.assertEquals(List.of("dangling.example.com 5 nothing.example.com"),
                 describe(reply.answers()));
-        Assert.assertEquals(ErrorCodes.NAMEERROR.getCode(), reply.rcode());
+        Assert.assertEquals(ErrorCodes.NAMEERROR.code, reply.rcode());
         Assert.assertEquals(TYPE_SOA, reply.authorities().get(0).type());
     }
 

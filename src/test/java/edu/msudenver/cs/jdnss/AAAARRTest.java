@@ -3,6 +3,9 @@ package edu.msudenver.cs.jdnss;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.util.HashSet;
+import java.util.List;
+
 public class AAAARRTest {
     @Test
     public void constructorStoresAddress() {
@@ -46,5 +49,22 @@ public class AAAARRTest {
         int ttl = 7200;
         AAAARR aaaa = new AAAARR("example.com", ttl, "2001:db8::1");
         Assert.assertEquals(ttl, aaaa.getTtl());
+    }
+
+    @Test
+    public void theSameAddressWrittenTwoWaysIsOneRecord() {
+        // RFC 2181 section 5: a set of records holds no duplicates.
+        AAAARR shortened = new AAAARR("www.test.com", 3600, "1080::8:800:200C:417A");
+        AAAARR full = new AAAARR("www.test.com", 3600, "1080:0:0:0:8:800:200c:417a");
+
+        Assert.assertEquals(shortened, full);
+        Assert.assertEquals(1, new HashSet<>(List.of(shortened, full)).size());
+    }
+
+    @Test
+    public void aBadAddressIsRefusedWhenTheRecordIsMade() {
+        // Not later, when a query for it arrives and the answer can't be sent.
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> new AAAARR("www.test.com", 3600, "2001:db8::1::5"));
     }
 }

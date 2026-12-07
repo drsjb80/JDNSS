@@ -51,7 +51,7 @@ class Parser {
             RRCode.CAA);
 
     private static final Pattern IPV4_PATTERN = Pattern.compile("(\\d+\\.){3}+\\d+");
-    private static final Pattern IPV6_PATTERN = Pattern.compile("(\\p{XDigit}*:)+\\p{XDigit}+");
+    private static final Pattern IPV6_PATTERN = Pattern.compile("(\\p{XDigit}*:)+\\p{XDigit}*");
     private static final Pattern IPV6_MIXED_PATTERN = Pattern.compile("(\\p{XDigit}*:)+(\\d+\\.){3}+\\d+");
     private static final Pattern INADDR_ARPA_V4_PATTERN = Pattern.compile("(\\d+\\.){4}+in-addr\\.arpa\\.");
     private static final Pattern INADDR_ARPA_V6_PATTERN = Pattern.compile("(\\d+\\.){32}+in-addr\\.arpa\\.");
@@ -219,8 +219,10 @@ class Parser {
     private RRCode matchIpv6Token(final String tokenText) {
         if (IPV6_PATTERN.matcher(tokenText).matches()
                 || IPV6_MIXED_PATTERN.matcher(tokenText).matches()) {
-            stringValue = tokenText.replaceFirst("(:0+)+", ":");
-            stringValue = stringValue.replaceFirst("^0+:", ":");
+            // Kept as written: Utils.IPV6 reads every form, and squeezing
+            // out zero groups here once turned 2001:db8:0:1::5 into
+            // 2001:db8::1::5.
+            stringValue = tokenText;
             logger.trace(stringValue);
             logger.traceExit("IPV6ADDR");
             return RRCode.IPV6ADDR;

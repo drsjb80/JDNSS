@@ -189,6 +189,39 @@ public class ParserTest {
     }
 
     @Test
+    public void ipv6AddressesWithZeroGroupsKeepTheirValue() throws Exception {
+        // Zero groups were once squeezed out of the text, so 2001:db8:0:1::5
+        // became 2001:db8::1::5, which isn't an address at all.
+        String[] addresses = {"2001:db8:0:1::5", "2001:db8:1:0:0:0:0:5", "2001:0db8::01:5",
+            "0:0:0:0:0:0:13.1.68.3", "::ffff:129.144.52.38", "fe80::"};
+        for (String address : addresses) {
+            String zoneText = String.join("\n",
+                    "$ORIGIN test.com.",
+                    "@ IN SOA ns1.test.com. hostmaster.test.com. ( 1 7200 3600 1209600 3600 )",
+                    "host AAAA " + address);
+
+            BindZone zone = parseZone(zoneText, "test.com");
+            byte[] rdata = zone.get(RRCode.AAAA, "host.test.com").get(0).getBytes();
+
+            Assert.assertArrayEquals(address, sixteenBytes(address), rdata);
+        }
+    }
+
+    /** The address as Java reads it, always as 16 bytes. */
+    private static byte[] sixteenBytes(final String address) throws Exception {
+        byte[] bytes = java.net.InetAddress.getByName(address).getAddress();
+        if (16 == bytes.length) {
+            return bytes;
+        }
+        // Java turns ::ffff:a.b.c.d into an IPv4 address: put the mapping back.
+        byte[] ipv6 = new byte[16];
+        ipv6[10] = (byte) 0xff;
+        ipv6[11] = (byte) 0xff;
+        System.arraycopy(bytes, 0, ipv6, 12, 4);
+        return ipv6;
+    }
+
+    @Test
     public void originDirectiveChangesSubsequentRelativeNames() throws Exception {
         String zoneText = String.join("\n",
                 "$ORIGIN test.com.",

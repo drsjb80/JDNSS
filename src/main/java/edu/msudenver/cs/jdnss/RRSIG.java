@@ -53,8 +53,9 @@ class RRSIG extends RR {
         a = Utils.combine(a, Utils.getByte(algorithm, 1));
         a = Utils.combine(a, Utils.getByte(labels, 1));
         a = Utils.combine(a, Utils.getBytes(originalttl));
-        a = Utils.combine(a, Utils.getTwoBytes(signatureExpiration, 4));
-        a = Utils.combine(a, Utils.getTwoBytes(signatureInception, 4));
+        // Each time is 4 bytes, seconds since 1970 (RFC 4034 section 3.1.5).
+        a = Utils.combine(a, Utils.getBytes(signatureExpiration));
+        a = Utils.combine(a, Utils.getBytes(signatureInception));
         a = Utils.combine(a, Utils.getTwoBytes(keyTag, 2));
         a = Utils.combine(a, DnsNameCodec.convertString(signersName));
         try {

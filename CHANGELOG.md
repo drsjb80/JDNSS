@@ -4,7 +4,25 @@ All notable changes to this project are documented in this file.
 
 ## v4.1.1 - 2026-12-07
 
-**Full Changelog**: https://github.com/drsjb80/JDNSS/compare/v4.1.0...v4.1.1
+## Highlights
+
+- **A smaller jar: 2.6 MB, down from 6.4 MB.** Guice and Guava were bundled but never used, and the annotation libraries are only needed to compile. Fewer dependencies also means fewer to watch for vulnerabilities.
+- **log4j's api and core are on the same version, 2.25.6.** They were 2.25.5 and 2.25.4, which log4j doesn't support.
+
+## Fixes
+
+- A UDP reply that can't be sent because the server is stopping is no longer logged as an error.
+- DNSSEC validation messages go through the server's logger, so `--logLevel` governs them. They used to be printed whatever it said.
+- JCLO's `version.properties` is left out of the jar, so it can't hide JDNSS's own, which `--version` reads.
+- Classes whose constructors can throw are final, and UDP binds its socket in `UDP.listen()`, as TCP does, so no half-made object is left behind when binding fails.
+
+## Building
+
+- A clean build prints only `[INFO]` lines, so any warning or error means something. Tests that make the server fail on purpose check the error was logged instead of printing it.
+- `mvn verify` runs everything CI does, and fails on any SpotBugs finding. There are none.
+- Coverage works on Java 25 (JaCoCo 0.8.14).
+- Unused parts of `pom.xml` and `log4j2.xml` are gone.
+
 
 ## v4.1.0 - 2026-12-07
 

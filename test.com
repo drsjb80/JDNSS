@@ -1,4 +1,4 @@
-@	IN	SOA	@  root.one.test.com (
+@	IN	SOA	@  root.one.test.com. (
 			11 ; serial
 			28800 ; refresh
 			7200 ; retry

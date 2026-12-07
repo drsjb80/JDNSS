@@ -4,7 +4,25 @@ All notable changes to this project are documented in this file.
 
 ## v4.1.0 - 2026-12-07
 
-**Full Changelog**: https://github.com/drsjb80/JDNSS/compare/v4.0.0...v4.1.0
+## Highlights
+
+- **Zones from a database, again.** `--DBURL`, `--DBUser` and `--DBPass` serve zones from any database with a JDBC driver, read as they're asked for, so a change is answered at once. The tables are laid out like PowerDNS's (`domains` and `records`), so a PowerDNS database works as it is. See [Zones in a database](https://drsjb80.github.io/JDNSS/server/database.html).
+- **Every zone-file type.** A row's `content` is read as a zone file's data, so SOA, NS, A, AAAA, MX, CNAME, PTR, TXT, HINFO, SRV, CAA, TLSA and DS all work. An MX or SRV priority can be in the `prio` column or in `content`.
+
+## Database zones
+
+- The JDNSS jar has no driver in it: put yours on the class path, or add it to `pom.xml` at `runtime` scope to build one jar.
+- Zone files answer before the database.
+- Each worker thread keeps its own connection. A broken one is replaced and the query tried again; if the database can't be reached, clients get SERVFAIL, not NXDOMAIN.
+- Finding a zone is one query, and so is checking whether a name exists. A name with only names below it (such as `_udp.example.com`) is NOERROR with no records.
+- A row that can't be read is skipped with a warning. Rows holding a directive such as `$INCLUDE`, or more than one line, are refused, so someone who can write to the database can't make JDNSS read a file.
+- Zones in a database aren't signed: DNSSEC records are ignored, apart from DS.
+
+## Fixes
+
+- A relative name in a zone whose origin is the root no longer gets a stray trailing dot.
+- The changelog workflow works, and runs after each release.
+
 
 ## v4.0.0 - 2026-12-07
 

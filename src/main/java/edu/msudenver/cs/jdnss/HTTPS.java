@@ -255,7 +255,7 @@ public class HTTPS {
 
         private byte[] buildJsonQuery(final Map<String, String> params) {
             final String name = params.get("name");
-            final RRCode type = resolveQueryType(params.get("type"));
+            final int type = resolveQueryType(params.get("type"));
 
             byte[] queryBytes = new byte[] {
                     0x00, 0x01,
@@ -268,22 +268,58 @@ public class HTTPS {
 
             queryBytes = Utils.combine(queryBytes, DnsNameCodec.convertString(name));
             queryBytes = Utils.combine(queryBytes, new byte[] {
-                    (byte) ((type.getCode() >> 8) & 0xff), (byte) (type.getCode() & 0xff),
+                    (byte) ((type >> 8) & 0xff), (byte) (type & 0xff),
                     0x00, 0x01
             });
 
             return queryBytes;
         }
 
-        private RRCode resolveQueryType(final String typeName) {
+        /**
+         * The type code a JSON request asks for.  As in Google's JSON API,
+         * it may be a mnemonic in any case (aaaa) or a number from 1 to
+         * 65535; RFC 3597's TYPEnnn is accepted too.  A number need not be
+         * one JDNSS knows: Query answers an unknown type per RFC 3597.
+         *
+         * @throws IllegalArgumentException for anything else
+         */
+        private int resolveQueryType(final String typeName) {
             if (typeName == null || typeName.isEmpty()) {
-                return RRCode.A;
+                return RRCode.A.getCode();
             }
+
+            final String upper = typeName.toUpperCase(Locale.ROOT);
+            if (upper.matches("[0-9]{1,5}")) {
+                return typeCodeInRange(upper, typeName);
+            }
+            if (upper.matches("TYPE[0-9]{1,5}")) {
+                return typeCodeInRange(upper.substring("TYPE".length()), typeName);
+            }
+            return mnemonicTypeCode(upper, typeName);
+        }
+
+        // At most five digits were matched, so parseInt can't overflow.
+        private int typeCodeInRange(final String digits, final String typeName) {
+            final int code = Integer.parseInt(digits);
+            if (code < 1 || code > 0xffff) {
+                throw new IllegalArgumentException("type out of range: " + typeName);
+            }
+            return code;
+        }
+
+        private int mnemonicTypeCode(final String upper, final String typeName) {
+            final RRCode code;
             try {
-                return RRCode.valueOf(typeName.toUpperCase(Locale.ROOT));
+                code = RRCode.valueOf(upper);
             } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException(typeName);
+                throw new IllegalArgumentException("unknown type: " + typeName, e);
             }
+            // RRCode also lists the zone-file parser's tokens (STRING,
+            // INCLUDE, ...), which are not record types.
+            if (!code.hasCode()) {
+                throw new IllegalArgumentException("unknown type: " + typeName);
+            }
+            return code.getCode();
         }
 
         private String toJsonResponse(final byte[] responseBytes) {

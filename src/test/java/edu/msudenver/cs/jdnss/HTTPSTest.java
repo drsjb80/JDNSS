@@ -226,6 +226,81 @@ public class HTTPSTest {
         verify(exchange, never()).getResponseBody();
     }
 
+    // The type parameter may be a mnemonic in any case, a decimal number
+    // from 1 to 65535, or RFC 3597's TYPEnnn, as Google's JSON API allows.
+
+    @Test
+    public void jsonTypeAcceptsADecimalNumber() throws Exception {
+        String body = jsonBodyFor("/dns-query?name=test.com&type=28");
+        Assert.assertTrue(body, body.contains("\"Question\":[{\"name\":\"test.com\",\"type\":28}]"));
+    }
+
+    @Test
+    public void jsonTypeAcceptsALowercaseMnemonic() throws Exception {
+        String body = jsonBodyFor("/dns-query?name=test.com&type=aaaa");
+        Assert.assertTrue(body, body.contains("\"type\":28}"));
+    }
+
+    @Test
+    public void jsonTypeAcceptsANumberThisServerHasNoNameFor() throws Exception {
+        // 65 is the HTTPS record, which JDNSS doesn't implement: the
+        // question should still be asked, and answered with no records.
+        String body = jsonBodyFor("/dns-query?name=test.com&type=65");
+        Assert.assertTrue(body, body.contains("\"type\":65}"));
+        Assert.assertTrue(body, body.contains("\"Status\":0"));
+    }
+
+    @Test
+    public void jsonTypeAcceptsRfc3597Notation() throws Exception {
+        String body = jsonBodyFor("/dns-query?name=test.com&type=TYPE65");
+        Assert.assertTrue(body, body.contains("\"type\":65}"));
+    }
+
+    @Test
+    public void jsonTypeOutOfRangeIsRejected() throws Exception {
+        assertJsonTypeRejected("0");
+        assertJsonTypeRejected("65536");
+        assertJsonTypeRejected("-1");
+        assertJsonTypeRejected("TYPE0");
+        assertJsonTypeRejected("99999999999");
+    }
+
+    @Test
+    public void jsonTypeThatIsOnlyAZoneFileTokenIsRejected() throws Exception {
+        // RRCode also holds zone-file parser tokens, which have no type code.
+        assertJsonTypeRejected("STRING");
+        assertJsonTypeRejected("INCLUDE");
+    }
+
+    private String jsonBodyFor(final String uri) throws Exception {
+        Map<String, Zone> liveZones = getBindZones();
+        liveZones.clear();
+        liveZones.put("test.com", createZone("test.com"));
+
+        HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
+        HttpExchange exchange = baseExchange("GET", new URI(uri),
+                new ByteArrayInputStream(new byte[0]));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(exchange.getResponseBody()).thenReturn(out);
+
+        https.createHandler().handle(exchange);
+
+        verify(exchange).sendResponseHeaders(eq(200), anyLong());
+        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private void assertJsonTypeRejected(final String type) throws Exception {
+        HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
+        HttpExchange exchange = baseExchange("GET",
+                new URI("/dns-query?name=test.com&type=" + type),
+                new ByteArrayInputStream(new byte[0]));
+
+        https.createHandler().handle(exchange);
+
+        verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange, never()).getResponseBody();
+    }
+
     @Test
     public void jsonQuestionHasNoClassField() throws Exception {
         Map<String, Zone> liveZones = getBindZones();

@@ -140,6 +140,22 @@ public class StrictDnssecModeTest {
     }
 
     @Test
+    public void strictModeStillSaysNoSuchName() throws Exception {
+        // A "no" has no records to be unsigned; its proof is signed on its own.
+        setRuntimeConfig(true, true);
+        zone.setDnssecEnabled(true);
+
+        byte[] queryBytes = buildQueryWithDnssec(0x5678, "nothere." + ZONE_NAME, RRCode.A);
+        Query nothereQuery = new Query(queryBytes);
+        nothereQuery.parseQueries("");
+
+        byte[] result = new Response(nothereQuery, true).getBytes();
+
+        assertFalse("a name that isn't there is not a server failure", isServfail(result));
+        assertEquals("NXDOMAIN", 3, result[3] & 0x0f);
+    }
+
+    @Test
     public void strictModeDoesNotAffectSignedRecords() throws Exception {
         setRuntimeConfig(true, true);
         zone.setDnssecEnabled(true);

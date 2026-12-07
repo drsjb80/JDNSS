@@ -242,7 +242,7 @@ class Response {
         final ValidationResult validation = validateIfDnssecEnabled(type, name, records);
         logValidationResult(validation, type, name);
 
-        if (shouldRefuseUnsigned(validation)) {
+        if (shouldRefuseUnsigned(validation, records)) {
             header.markServerError();
             return;
         }
@@ -359,8 +359,11 @@ class Response {
         }
     }
 
-    private boolean shouldRefuseUnsigned(final ValidationResult validation) {
-        if (validation != ValidationResult.UNSIGNED) {
+    private boolean shouldRefuseUnsigned(final ValidationResult validation,
+                                         final List<RR> records) {
+        // A "no" has no records to sign; its SOA and proof carry their own
+        // signatures.
+        if (records.isEmpty() || validation != ValidationResult.UNSIGNED) {
             return false;
         }
 

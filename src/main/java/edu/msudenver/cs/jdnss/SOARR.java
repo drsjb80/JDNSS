@@ -1,36 +1,12 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.ToString;
-
-@ToString
-@EqualsAndHashCode(callSuper = true)
-class SOARR extends BaseRR {
-    private final String domain;
-    private final String server;
-    private final String contact;
-    private final int serial;
-    private final int refresh;
-    private final int retry;
-    private final int expire;
-    @Getter private final int minimum;
-
-    SOARR(final String domain, final String server, final String contact,
-          final int serial, final int refresh, final int retry, final int expire,
-          final int minimum, int ttl) {
-        super(domain, RRCode.SOA, ttl);
-
-        this.domain = domain;
-        this.server = server;
-        this.contact = contact;
-        this.serial = serial;
-        this.refresh = refresh;
-        this.retry = retry;
-        this.expire = expire;
-        this.minimum = minimum;
-    }
-
+/**
+ * The start of a zone's authority (RFC 1035 section 3.3.13): its main
+ * name server, who to contact, the serial number, timers for secondary
+ * servers, and how long a "no" may be cached.
+ */
+record SOARR(String name, String server, String contact, int serial, int refresh,
+             int retry, int expire, int minimum, int ttl) implements RR {
     /**
      * The SOA for the authority section of a negative answer ("no such
      * name", or no records of the type asked for).  RFC 2308 section 3:
@@ -47,7 +23,12 @@ class SOARR extends BaseRR {
      * its signatures, go out with this TTL.
      */
     int getNegativeTtl() {
-        return Math.min(ttl(), minimum);
+        return Math.min(ttl, minimum);
+    }
+
+    @Override
+    public RRCode type() {
+        return RRCode.SOA;
     }
 
     @Override

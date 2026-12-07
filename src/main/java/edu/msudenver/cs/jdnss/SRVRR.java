@@ -1,25 +1,16 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-
-import java.nio.charset.StandardCharsets;
-
-// Equal when their data is too, so a zone keeps every record of a set
-// but never one twice (RFC 2181 section 5).
-@EqualsAndHashCode(callSuper = true)
-final class SRVRR extends BaseRR {
-    private final int priority;
-    private final int weight;
-    private final int port;
-    private final String target;
-
-    SRVRR(final String name, final int ttl, final int priority, final int weight,
-            final int port, final String target) {
-        super(name, RRCode.SRV, ttl);
-        this.priority = priority;
-        this.weight = weight;
-        this.port = port;
-        this.target = target;
+/**
+ * Where a service is (RFC 2782): its host and port, with a priority (lower
+ * first) and a weight (shares among equal priorities).  Equal when their
+ * data is too, so a zone keeps every record of a set but never one twice
+ * (RFC 2181 section 5).
+ */
+record SRVRR(String name, int ttl, int priority, int weight, int port, String target)
+        implements RR {
+    @Override
+    public RRCode type() {
+        return RRCode.SRV;
     }
 
     @Override
@@ -37,26 +28,5 @@ final class SRVRR extends BaseRR {
 
         System.arraycopy(targetBytes, 0, bytes, where, targetBytes.length);
         return bytes;
-    }
-
-    int getPriority() {
-        return priority;
-    }
-
-    int getWeight() {
-        return weight;
-    }
-
-    int getPort() {
-        return port;
-    }
-
-    /** The host whose addresses go in the additional section (RFC 2782). */
-    String getHost() {
-        return target;
-    }
-
-    String getTarget() {
-        return target;
     }
 }

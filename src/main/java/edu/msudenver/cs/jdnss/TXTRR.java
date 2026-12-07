@@ -1,8 +1,5 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
-
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -12,19 +9,14 @@ import java.util.List;
  * A TXT record (RFC 1035 section 3.3.14): one or more strings of up to 255
  * bytes each, such as "v=spf1 mx -all".
  */
-@ToString
-@EqualsAndHashCode(callSuper = true)
-class TXTRR extends BaseRR {
-    private final List<String> strings;
-
+record TXTRR(String name, int ttl, List<String> strings) implements RR {
     /** Each string as it was written: TXT "first" "second". */
-    TXTRR(final String name, final int ttl, final List<String> strings) {
-        super(name, RRCode.TXT, ttl);
+    TXTRR {
         final List<String> pieces = new ArrayList<>();
         for (String string : strings) {
             pieces.addAll(split(string));
         }
-        this.strings = List.copyOf(pieces);
+        strings = List.copyOf(pieces);
     }
 
     /** One piece of text, split into strings if it is longer than 255 bytes. */
@@ -36,8 +28,13 @@ class TXTRR extends BaseRR {
      * The strings joined with nothing between them, which is how SPF
      * (RFC 7208 section 3.3) and DKIM read a record split into pieces.
      */
-    String getString() {
+    String text() {
         return String.join("", strings);
+    }
+
+    @Override
+    public RRCode type() {
+        return RRCode.TXT;
     }
 
     @Override

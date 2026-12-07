@@ -58,7 +58,7 @@ interface RR {
             case CNAMERR cname -> cname.canonical();
             case PTRRR ptr -> ptr.host();
             case MXRR mx -> mx.host();
-            case SRVRR srv -> srv.getTarget();
+            case SRVRR srv -> srv.target();
             default -> throw new UnsupportedOperationException(
                     type() + " records don't point to a name");
         };

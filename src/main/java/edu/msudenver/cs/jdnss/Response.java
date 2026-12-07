@@ -484,7 +484,7 @@ class Response {
             return false;
         }
         SOA = (SOARR) w.get(0);
-        minimum = SOA.getMinimum();
+        minimum = SOA.minimum();
         return true;
     }
 

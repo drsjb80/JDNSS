@@ -55,9 +55,9 @@ public class SRVRRTest {
         int port = 8080;
         String target = "srv.example.com";
         SRVRR srv = new SRVRR("_http._tcp.example.com", 3600, priority, weight, port, target);
-        Assert.assertEquals(priority, srv.getPriority());
-        Assert.assertEquals(weight, srv.getWeight());
-        Assert.assertEquals(port, srv.getPort());
-        Assert.assertEquals(target, srv.getTarget());
+        Assert.assertEquals(priority, srv.priority());
+        Assert.assertEquals(weight, srv.weight());
+        Assert.assertEquals(port, srv.port());
+        Assert.assertEquals(target, srv.target());
     }
 }

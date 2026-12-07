@@ -33,7 +33,7 @@ public class SOARRTest {
         int minimum = 900;
         SOARR soa = new SOARR("example.com", "ns.example.com", "admin.example.com",
                 1, 7200, 3600, 1209600, minimum, ttl);
-        Assert.assertEquals("Minimum should return the minimum field (8th param)", minimum, soa.getMinimum());
+        Assert.assertEquals("Minimum should return the minimum field (8th param)", minimum, soa.minimum());
     }
 
     @Test

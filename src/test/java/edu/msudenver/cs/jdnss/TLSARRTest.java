@@ -61,9 +61,9 @@ public class TLSARRTest {
         int matchingType = 1;
         String assocData = "d2abde240d7cd3ee";
         TLSARR tlsa = new TLSARR("_443._tcp.example.com", 3600, usage, selector, matchingType, assocData);
-        Assert.assertEquals(usage, tlsa.getUsage());
-        Assert.assertEquals(selector, tlsa.getSelector());
-        Assert.assertEquals(matchingType, tlsa.getMatchingType());
-        Assert.assertEquals(assocData, tlsa.getAssociationData());
+        Assert.assertEquals(usage, tlsa.usage());
+        Assert.assertEquals(selector, tlsa.selector());
+        Assert.assertEquals(matchingType, tlsa.matchingType());
+        Assert.assertEquals(assocData, tlsa.associationData());
     }
 }

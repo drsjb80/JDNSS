@@ -65,9 +65,9 @@ public class CAARRTest {
         String tag = "issue";
         String value = "letsencrypt.org";
         CAARR caa = new CAARR("example.com", 3600, flags, tag, value);
-        Assert.assertEquals(flags, caa.getFlags());
-        Assert.assertEquals(tag, caa.getTag());
-        Assert.assertEquals(value, caa.getValue());
+        Assert.assertEquals(flags, caa.flags());
+        Assert.assertEquals(tag, caa.tag());
+        Assert.assertEquals(value, caa.value());
     }
 
     @Test

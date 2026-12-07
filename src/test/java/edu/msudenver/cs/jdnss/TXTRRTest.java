@@ -39,7 +39,7 @@ public class TXTRRTest {
     public void getStringReturnsStoredText() {
         String text = "example text record";
         TXTRR txt = new TXTRR("example.com", 3600, text);
-        Assert.assertEquals(text, txt.getString());
+        Assert.assertEquals(text, txt.text());
     }
 
     @Test
@@ -65,7 +65,7 @@ public class TXTRRTest {
 
         Assert.assertArrayEquals(new byte[] {2, 'a', 'b', 0, 1, 'c'}, txt.getBytes());
         Assert.assertEquals("joined, as SPF reads them (RFC 7208 section 3.3)",
-                "abc", txt.getString());
+                "abc", txt.text());
     }
 
     @Test

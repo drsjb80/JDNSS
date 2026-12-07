@@ -1,77 +1,37 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
+import java.util.HexFormat;
 
-import java.util.logging.Logger;
+/**
+ * Which certificate a TLS service at name should present (RFC 6698).
+ * Equal when their data is too, so a zone keeps every record of a set but
+ * never one twice (RFC 2181 section 5).
+ */
+record TLSARR(String name, int ttl, int usage, int selector, int matchingType,
+              String associationData) implements RR {
+    TLSARR {
+        // Kept as hex in lower case, so the same bytes written in either
+        // case are one record.  Parsing it here also refuses data that
+        // isn't hex when the zone is loaded.
+        associationData = HexFormat.of().formatHex(HexFormat.of().parseHex(associationData));
+    }
 
-// Equal when their data is too, so a zone keeps every record of a set
-// but never one twice (RFC 2181 section 5).
-@EqualsAndHashCode(callSuper = true)
-final class TLSARR extends BaseRR {
-    private static final Logger logger = Logger.getLogger(TLSARR.class.getName());
-
-    private final int usage;
-    private final int selector;
-    private final int matchingType;
-    private final byte[] associationData;
-
-    TLSARR(final String name, final int ttl, final int usage, final int selector,
-            final int matchingType, final String associationData) {
-        super(name, RRCode.TLSA, ttl);
-        this.usage = usage;
-        this.selector = selector;
-        this.matchingType = matchingType;
-        this.associationData = hexStringToBytes(associationData);
+    @Override
+    public RRCode type() {
+        return RRCode.TLSA;
     }
 
     @Override
     public byte[] getBytes() {
-        final byte[] bytes = new byte[3 + associationData.length];
+        final byte[] data = HexFormat.of().parseHex(associationData);
+        final byte[] bytes = new byte[3 + data.length];
 
         int where = 0;
         bytes[where++] = (byte) usage;
         bytes[where++] = (byte) selector;
         bytes[where++] = (byte) matchingType;
 
-        System.arraycopy(associationData, 0, bytes, where, associationData.length);
+        System.arraycopy(data, 0, bytes, where, data.length);
         return bytes;
-    }
-
-    int getUsage() {
-        return usage;
-    }
-
-    int getSelector() {
-        return selector;
-    }
-
-    int getMatchingType() {
-        return matchingType;
-    }
-
-    String getAssociationData() {
-        return bytesToHex(associationData);
-    }
-
-    private static byte[] hexStringToBytes(final String hex) {
-        final int len = hex.length();
-        final byte[] data = new byte[len / 2];
-
-        for (int i = 0; i < len; i += 2) {
-            data[i / 2] = (byte) ((Character.digit(hex.charAt(i), 16) << 4)
-                    + Character.digit(hex.charAt(i + 1), 16));
-        }
-
-        return data;
-    }
-
-    private static String bytesToHex(final byte[] bytes) {
-        final StringBuilder hex = new StringBuilder();
-
-        for (final byte b : bytes) {
-            hex.append(String.format("%02x", b));
-        }
-
-        return hex.toString();
     }
 }

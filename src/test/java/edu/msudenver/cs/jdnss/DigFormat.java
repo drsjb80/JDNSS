@@ -11,7 +11,8 @@ import java.util.Map;
  */
 final class DigFormat {
     private static final Map<Integer, String> TYPE_NAMES = Map.of(
-            1, "A", 2, "NS", 5, "CNAME", 6, "SOA", 12, "PTR", 15, "MX", 28, "AAAA", 33, "SRV");
+            1, "A", 2, "NS", 5, "CNAME", 6, "SOA", 12, "PTR", 13, "HINFO", 15, "MX",
+            16, "TXT", 28, "AAAA", 33, "SRV");
     private static final int IPV6_GROUPS = 8;
 
     private DigFormat() {
@@ -45,6 +46,8 @@ final class DigFormat {
                 return name(rdata);
             case "SOA":
                 return soa(rdata);
+            case "TXT": case "HINFO":
+                return strings(rdata);
             case "MX":
                 // preference, then the mail server's name
                 return u16(rdata, 0) + " " + nameAt(rdata, 2);
@@ -61,6 +64,36 @@ final class DigFormat {
     static String name(final byte[] wire) {
         String text = WireNames.toText(wire);
         return ".".equals(text) ? text : text + ".";
+    }
+
+    /**
+     * Each length-prefixed string in quotes, as dig shows them: a quote or
+     * backslash gets a backslash in front, and any byte that isn't
+     * printable ASCII is written as a backslash and three decimal digits.
+     */
+    static String strings(final byte[] rdata) {
+        StringBuilder text = new StringBuilder();
+        int at = 0;
+        while (at < rdata.length) {
+            int length = rdata[at] & 0xff;
+            if (text.length() > 0) {
+                text.append(' ');
+            }
+            text.append('"');
+            for (int i = at + 1; i <= at + length; i++) {
+                int b = rdata[i] & 0xff;
+                if ('"' == b || '\\' == b) {
+                    text.append('\\').append((char) b);
+                } else if (b < 0x20 || b > 0x7e) {
+                    text.append(String.format("\\%03d", b));
+                } else {
+                    text.append((char) b);
+                }
+            }
+            text.append('"');
+            at += 1 + length;
+        }
+        return text.toString();
     }
 
     private static int u16(final byte[] rdata, final int at) {

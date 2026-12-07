@@ -37,6 +37,14 @@ public class DigFormatTest {
     }
 
     @Test
+    public void stringsAreQuotedAndEscapedTheWayDigDoesIt() {
+        Assert.assertEquals("\"a b\" \"\"", DigFormat.strings(Utils.combine(Utils.toCS("a b"),
+                Utils.toCS(""))));
+        Assert.assertEquals("\"say \\\"hi\\\" \\\\ \\195\\169\"",
+                DigFormat.strings(Utils.toCS("say \"hi\" \\ \u00e9")));
+    }
+
+    @Test
     public void theRootIsADot() {
         Assert.assertEquals(".", DigFormat.name(new byte[] {0}));
     }

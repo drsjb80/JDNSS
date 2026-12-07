@@ -30,9 +30,11 @@ public class RecordExamplesTest {
     private static final File RECORDS = new File("docs/records");
     private static final File EXAMPLES = new File(RECORDS, "examples");
 
-    private static final Map<String, Integer> TYPES = Map.of(
-            "A", 1, "NS", 2, "CNAME", 5, "SOA", 6, "PTR", 12, "MX", 15, "TXT", 16,
-            "AAAA", 28, "SRV", 33);
+    private static final Map<String, Integer> TYPES = Map.ofEntries(
+            Map.entry("A", 1), Map.entry("NS", 2), Map.entry("CNAME", 5), Map.entry("SOA", 6),
+            Map.entry("PTR", 12), Map.entry("HINFO", 13), Map.entry("MX", 15),
+            Map.entry("TXT", 16), Map.entry("AAAA", 28), Map.entry("SRV", 33),
+            Map.entry("ANY", 255));
     private static final int TYPE_OPT = 41;
 
     /** One "$ dig" block from a page: the question, and the lines shown after it. */

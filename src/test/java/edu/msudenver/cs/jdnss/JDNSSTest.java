@@ -74,11 +74,11 @@ public class JDNSSTest {
     }
 
     @Test
-    public void getZoneAssertsWhenNoConfiguredZones() throws Exception {
+    public void getZoneFindsNoZoneWhenNoneAreServed() throws Exception {
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
 
-        Assert.assertThrows(AssertionError.class, () -> JDNSS.getZone("www.test.com"));
+        Assert.assertTrue(JDNSS.getZone("www.test.com").isEmpty());
     }
 
     @SuppressWarnings("unchecked")

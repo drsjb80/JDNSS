@@ -22,6 +22,11 @@ class JdnssArgs {
     int backlog = 4;
     JDNSSLogLevels logLevel = JDNSSLogLevels.ERROR;
 
+    /** A JDBC URL to read zones from as well as zone files; see ZoneDatabase. */
+    String DBURL;
+    String DBUser;
+    String DBPass;
+
     String serverSecret;
 
     String keystoreFile;

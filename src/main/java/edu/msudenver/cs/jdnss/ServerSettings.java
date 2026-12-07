@@ -13,6 +13,9 @@ import java.util.List;
  * @param once                    answer one query, then exit (for tests)
  * @param backlog                 how many TCP connections may wait
  * @param logLevel                how much to log
+ * @param dbUrl                   a JDBC URL to read zones from; null for none
+ * @param dbUser                  who to connect to it as
+ * @param dbPass                  that user's password
  * @param serverSecret            what DNS cookies are made with (RFC 7873)
  * @param keystoreFile            the TLS key and certificate, for TLS and HTTPS
  * @param keystorePassword        its password
@@ -22,7 +25,8 @@ import java.util.List;
  * @param dnssecRefuseUnsigned    answer SERVFAIL rather than send unsigned records
  */
 record ServerSettings(List<String> listeners, int threads, boolean once, int backlog,
-                      JDNSSLogLevels logLevel, Secret serverSecret, String keystoreFile,
+                      JDNSSLogLevels logLevel, String dbUrl, String dbUser, Secret dbPass,
+                      Secret serverSecret, String keystoreFile,
                       Secret keystorePassword, boolean debugSSL, List<String> zoneFiles,
                       boolean dnssecValidationEnabled, boolean dnssecRefuseUnsigned) {
 
@@ -45,7 +49,7 @@ record ServerSettings(List<String> listeners, int threads, boolean once, int bac
                 ? List.of() : List.of(args.additional);
 
         return new ServerSettings(listeners, args.threads, args.once, args.backlog,
-                args.logLevel,
+                args.logLevel, args.DBURL, args.DBUser, new Secret(args.DBPass),
                 new Secret(resolveServerSecret(args.serverSecret)), args.keystoreFile,
                 new Secret(args.keystorePassword), args.debugSSL, zoneFiles,
                 args.dnssecValidationEnabled, args.dnssecRefuseUnsigned);

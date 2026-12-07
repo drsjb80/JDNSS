@@ -11,9 +11,13 @@ import java.io.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 class JDNSS {
     static final Logger logger = LogManager.getLogger("JDNSS");
+    // Set by loadZones before the listeners start; null when zones come
+    // only from files.  Volatile so every worker thread sees it.
+    private static volatile ZoneDatabase zoneDatabase;
 
     static {
         ClassLoader.getSystemClassLoader().setDefaultAssertionStatus(true);
@@ -45,7 +49,7 @@ class JDNSS {
     }
 
     static boolean hasConfiguredZoneSource() {
-        return bindZones.size() != 0;
+        return bindZones.size() != 0 || zoneDatabase != null;
     }
 
     /** The command line as JCLO reads it; ServerSettings.fromMutable checks and finishes it. */
@@ -65,10 +69,12 @@ class JDNSS {
     static Zone getZone(String name) {
         logger.traceEntry(new ObjectMessage(name));
 
-        String longest = Utils.findLongest(bindZones.keySet(), name);
+        // With zones only in the database there are no zone files to search.
+        final String longest = bindZones.isEmpty()
+                ? null : Utils.findLongest(bindZones.keySet(), name);
 
         if (longest == null) {
-            return new BindZone();
+            return zoneFromDatabase(name);
         }
 
         Zone z = bindZones.getOrDefault(longest, null);
@@ -77,6 +83,30 @@ class JDNSS {
         }
 
         return z;
+    }
+
+    /** A zone file's zone wins; the database is asked only about other names. */
+    private static Zone zoneFromDatabase(final String name) {
+        final ZoneDatabase database = zoneDatabase;
+        if (database == null) {
+            return new BindZone();
+        }
+        final Optional<DBZone> zone = database.findZone(name);
+        if (zone.isPresent()) {
+            return zone.get();
+        }
+        return new BindZone();
+    }
+
+    /** The database the settings name, checked by connecting once; null for none. */
+    private static ZoneDatabase databaseFrom(final ServerSettings settings) {
+        if (settings.dbUrl() == null) {
+            return null;
+        }
+        final ZoneDatabase database =
+                new ZoneDatabase(settings.dbUrl(), settings.dbUser(), settings.dbPass());
+        database.checkConnection();
+        return database;
     }
 
     private static void start() {
@@ -167,12 +197,13 @@ class JDNSS {
         }
     }
 
-    /** Reads the zone files. */
+    /** Connects to the zone database, if there is one, and reads the zone files. */
     static void loadZones(final ServerSettings settings)
             throws UnsupportedEncodingException {
         logger.traceEntry();
         logger.info("Starting JDNSS version " + new Version().getVersion());
 
+        zoneDatabase = databaseFrom(settings);
         loadAdditionalZones(settings.zoneFiles(), settings.dnssecValidationEnabled());
     }
 

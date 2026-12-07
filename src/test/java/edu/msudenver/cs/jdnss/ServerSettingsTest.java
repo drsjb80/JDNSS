@@ -86,11 +86,13 @@ public class ServerSettingsTest {
     @Test
     public void passwordsAndTheSecretNeverAppearWhenSettingsArePrinted() {
         JdnssArgs args = new JdnssArgs();
+        args.DBPass = "database-password";
         args.keystorePassword = "keystore-password";
         args.serverSecret = "a-server-secret-of-some-length";
 
         String printed = from(args).toString();
 
+        Assert.assertFalse(printed, printed.contains("database-password"));
         Assert.assertFalse(printed, printed.contains("keystore-password"));
         Assert.assertFalse(printed, printed.contains("a-server-secret-of-some-length"));
     }

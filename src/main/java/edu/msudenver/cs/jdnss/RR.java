@@ -26,8 +26,13 @@ package edu.msudenver.cs.jdnss;
 /**
  * A resource record: a name, its type, how long it may be cached, and
  * the type's own data (RFC 1035 section 4.1.3).  Every record is IN class.
+ *
+ * Each type is a Java record, so its constructor, accessors, equals,
+ * hashCode and toString come from the language.  Sealed, so a switch over
+ * the types can be checked for missing ones.
  */
-interface RR {
+sealed interface RR permits QRR, ARR, AAAARR, NSRR, CNAMERR, PTRRR, SOARR, MXRR, HINFORR,
+        TXTRR, SRVRR, CAARR, TLSARR, DNSKEYRR, DSRR, RRSIG, NSECRR, NSEC3RR, NSEC3PARAMRR {
     /**
      * A record whose TTL wasn't given, as a database row may leave it out:
      * it goes out with the zone's minimum.  Zero is a TTL like any other,

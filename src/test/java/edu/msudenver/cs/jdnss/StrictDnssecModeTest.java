@@ -29,8 +29,7 @@ public class StrictDnssecModeTest {
         liveZones.put(ZONE_NAME, zone);
 
         byte[] queryBytes = buildQuery(0x1234, ZONE_NAME, RRCode.A);
-        query = new Query(queryBytes);
-        query.parseQueries("");
+        query = Query.parse(queryBytes, "");
 
         saveRuntimeConfig();
     }
@@ -129,8 +128,7 @@ public class StrictDnssecModeTest {
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQueryWithDnssec(0x5678, "www." + ZONE_NAME, RRCode.A);
-        Query wwwQuery = new Query(queryBytes);
-        wwwQuery.parseQueries("");
+        Query wwwQuery = Query.parse(queryBytes, "");
 
         Response response = new Response(wwwQuery, true);
         byte[] result = response.getBytes();
@@ -146,8 +144,7 @@ public class StrictDnssecModeTest {
         zone.setDnssecEnabled(true);
 
         byte[] queryBytes = buildQueryWithDnssec(0x5678, "nothere." + ZONE_NAME, RRCode.A);
-        Query nothereQuery = new Query(queryBytes);
-        nothereQuery.parseQueries("");
+        Query nothereQuery = Query.parse(queryBytes, "");
 
         byte[] result = new Response(nothereQuery, true).getBytes();
 
@@ -172,8 +169,7 @@ public class StrictDnssecModeTest {
         zone.add("www." + ZONE_NAME, rrsig);
 
         byte[] queryBytes = buildQueryWithDnssec(0x9abc, "www." + ZONE_NAME, RRCode.A);
-        Query wwwQuery = new Query(queryBytes);
-        wwwQuery.parseQueries("");
+        Query wwwQuery = Query.parse(queryBytes, "");
 
         Response response = new Response(wwwQuery, true);
         byte[] result = response.getBytes();
@@ -188,8 +184,7 @@ public class StrictDnssecModeTest {
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQueryWithDnssec(0xdef0, "www." + ZONE_NAME, RRCode.A);
-        Query wwwQuery = new Query(queryBytes);
-        wwwQuery.parseQueries("");
+        Query wwwQuery = Query.parse(queryBytes, "");
 
         Response response = new Response(wwwQuery, true);
         byte[] result = response.getBytes();
@@ -205,8 +200,7 @@ public class StrictDnssecModeTest {
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQuery(0x1111, "www." + ZONE_NAME, RRCode.A);
-        Query wwwQuery = new Query(queryBytes);
-        wwwQuery.parseQueries("");
+        Query wwwQuery = Query.parse(queryBytes, "");
 
         Response response = new Response(wwwQuery, true);
         byte[] result = response.getBytes();
@@ -222,8 +216,7 @@ public class StrictDnssecModeTest {
         zone.add("valid." + ZONE_NAME, new ARR("valid." + ZONE_NAME, 300, "192.0.2.100"));
 
         byte[] queryBytes = buildQueryWithDnssec(0x2222, "valid." + ZONE_NAME, RRCode.A);
-        Query validQuery = new Query(queryBytes);
-        validQuery.parseQueries("");
+        Query validQuery = Query.parse(queryBytes, "");
 
         Response response = new Response(validQuery, true);
         byte[] result = response.getBytes();
@@ -242,8 +235,7 @@ public class StrictDnssecModeTest {
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQueryWithDnssec(0x3333, "www." + ZONE_NAME, RRCode.A);
-        Query wwwQuery = new Query(queryBytes);
-        wwwQuery.parseQueries("");
+        Query wwwQuery = Query.parse(queryBytes, "");
 
         Response response = new Response(wwwQuery, true);
         byte[] result = response.getBytes();

@@ -30,8 +30,7 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createTestZone());
 
-        query = new Query(queryNoCookie);
-        query.parseQueries("");
+        query = Query.parse(queryNoCookie, "");
         response = new Response(query, true);
     }
 
@@ -63,8 +62,7 @@ public class ResponseTest {
 
     @Test
     public void getBytesMissingARecordReturnsNameErrorWithAuthoritySoa() {
-        final Query missingQuery = new Query(queryMissingARecord);
-        missingQuery.parseQueries("");
+        final Query missingQuery = Query.parse(queryMissingARecord, "");
 
         final Response missingResponse = new Response(missingQuery, true);
         final byte[] result = missingResponse.getBytes();
@@ -82,8 +80,7 @@ public class ResponseTest {
 
     @Test
     public void missingTypeForExistingNameReturnsNoErrorNodataWithAuthoritySoa() {
-        final Query txtQuery = new Query(buildQuery(0x2468, ZONE_NAME, RRCode.TXT));
-        txtQuery.parseQueries("");
+        final Query txtQuery = Query.parse(buildQuery(0x2468, ZONE_NAME, RRCode.TXT), "");
 
         final byte[] result = new Response(txtQuery, true).getBytes();
 
@@ -94,8 +91,7 @@ public class ResponseTest {
 
     @Test
     public void missingMxForMissingNameReturnsNameErrorWithAuthoritySoa() {
-        final Query mxQuery = new Query(buildQuery(0x1357, "missing.test.com", RRCode.MX));
-        mxQuery.parseQueries("");
+        final Query mxQuery = Query.parse(buildQuery(0x1357, "missing.test.com", RRCode.MX), "");
 
         final byte[] result = new Response(mxQuery, true).getBytes();
 
@@ -110,9 +106,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createLargeTxtZone());
 
-        final Query txtQuery = new Query(buildQueryWithOptPayload(0x4321, ZONE_NAME,
-            RRCode.TXT, 64));
-        txtQuery.parseQueries("");
+        final Query txtQuery = Query.parse(buildQueryWithOptPayload(0x4321, ZONE_NAME,
+            RRCode.TXT, 64), "");
 
         final Response txtResponse = new Response(txtQuery, true);
         final byte[] result = txtResponse.getBytes();
@@ -126,8 +121,7 @@ public class ResponseTest {
 
     @Test
     public void staleServerCookieStillGetsANormalAnswer() {
-        final Query cookieQuery = new Query(buildQueryWithCookie(0x7a01, 16));
-        cookieQuery.parseQueries("/192.0.2.1");
+        final Query cookieQuery = Query.parse(buildQueryWithCookie(0x7a01, 16), "/192.0.2.1");
 
         final byte[] result = new Response(cookieQuery, true).getBytes();
         final int optOffset = result.length - (11 + 4 + 16);
@@ -141,8 +135,7 @@ public class ResponseTest {
     public void malformedCookieGetsFormErrWithNoAnswer() {
         // 12 bytes is between a client cookie (8) and the shortest
         // client + server cookie (16): RFC 7873 section 5.2.2 says FORMERR.
-        final Query cookieQuery = new Query(buildQueryWithCookie(0x7a02, 12));
-        cookieQuery.parseQueries("/192.0.2.1");
+        final Query cookieQuery = Query.parse(buildQueryWithCookie(0x7a02, 12), "/192.0.2.1");
 
         final byte[] result = new Response(cookieQuery, true).getBytes();
 
@@ -153,9 +146,8 @@ public class ResponseTest {
 
     @Test
     public void ednsQueryIncludesOptRecordInResponseAdditionalCount() throws Exception {
-        final Query ednsQuery = new Query(buildQueryWithOptPayload(0x6d11, ZONE_NAME,
-                RRCode.A, 1232));
-        ednsQuery.parseQueries("");
+        final Query ednsQuery = Query.parse(buildQueryWithOptPayload(0x6d11, ZONE_NAME,
+                RRCode.A, 1232), "");
 
         final byte[] result = new Response(ednsQuery, true).getBytes();
         final int optOffset = result.length - 11;
@@ -173,8 +165,7 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put("other.com", createZone("other.com"));
 
-        final Query aQuery = new Query(buildQuery(0x5555, ZONE_NAME, RRCode.A));
-        aQuery.parseQueries("");
+        final Query aQuery = Query.parse(buildQuery(0x5555, ZONE_NAME, RRCode.A), "");
 
         final Response refusedResponse = new Response(aQuery, true);
         final byte[] result = refusedResponse.getBytes();
@@ -194,9 +185,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecAZone());
 
-        final Query dnssecQuery = new Query(buildQueryWithOptPayload(0x7788, ZONE_NAME,
-                RRCode.A, 1232, true));
-        dnssecQuery.parseQueries("");
+        final Query dnssecQuery = Query.parse(buildQueryWithOptPayload(0x7788, ZONE_NAME,
+                RRCode.A, 1232, true), "");
 
         final Response dnssecResponse = new Response(dnssecQuery, true);
         final byte[] result = dnssecResponse.getBytes();
@@ -210,8 +200,7 @@ public class ResponseTest {
 
     @Test
     public void getBytesMissingARecordHasSingleAuthorityAndNoAdditionals() {
-        final Query missingQuery = new Query(queryMissingARecord);
-        missingQuery.parseQueries("");
+        final Query missingQuery = Query.parse(queryMissingARecord, "");
 
         final Response missingResponse = new Response(missingQuery, true);
         final byte[] result = missingResponse.getBytes();
@@ -230,12 +219,10 @@ public class ResponseTest {
         final byte[] payloadLimitedQuery = buildQueryWithOptPayload(0x9123, ZONE_NAME,
                 RRCode.TXT, 64);
 
-        final Query udpQuery = new Query(payloadLimitedQuery);
-        udpQuery.parseQueries("");
+        final Query udpQuery = Query.parse(payloadLimitedQuery, "");
         final byte[] udpResult = new Response(udpQuery, true).getBytes();
 
-        final Query tcpQuery = new Query(payloadLimitedQuery);
-        tcpQuery.parseQueries("");
+        final Query tcpQuery = Query.parse(payloadLimitedQuery, "");
         final byte[] tcpResult = new Response(tcpQuery, false).getBytes();
 
         Assert.assertEquals(0x02, unsignedByte(udpResult[2]) & 0x02);
@@ -249,8 +236,7 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createCnameZone());
 
-        final Query cnameQuery = new Query(buildQuery(0x2211, "www.test.com", RRCode.A));
-        cnameQuery.parseQueries("");
+        final Query cnameQuery = Query.parse(buildQuery(0x2211, "www.test.com", RRCode.A), "");
 
         final byte[] result = new Response(cnameQuery, true).getBytes();
 
@@ -265,9 +251,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecNegativeZone());
 
-        final Query missingQuery = new Query(buildQueryWithOptPayload(0x3311, "missing.test.com",
-                RRCode.A, 1232, true));
-        missingQuery.parseQueries("");
+        final Query missingQuery = Query.parse(buildQueryWithOptPayload(0x3311, "missing.test.com",
+                RRCode.A, 1232, true), "");
 
         final byte[] result = new Response(missingQuery, true).getBytes();
 
@@ -287,9 +272,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecAZoneWithLargeSignature());
 
-        final Query dnssecQuery = new Query(buildQueryWithOptPayload(0x4411, ZONE_NAME,
-                RRCode.A, 80, true));
-        dnssecQuery.parseQueries("");
+        final Query dnssecQuery = Query.parse(buildQueryWithOptPayload(0x4411, ZONE_NAME,
+                RRCode.A, 80, true), "");
 
         final byte[] result = new Response(dnssecQuery, true).getBytes();
 
@@ -305,9 +289,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecSoaAdditionalZone());
 
-        final Query soaQuery = new Query(buildQueryWithOptPayload(0x7711, ZONE_NAME,
-                RRCode.SOA, 1232, true));
-        soaQuery.parseQueries("");
+        final Query soaQuery = Query.parse(buildQueryWithOptPayload(0x7711, ZONE_NAME,
+                RRCode.SOA, 1232, true), "");
 
         final byte[] result = new Response(soaQuery, true).getBytes();
 
@@ -324,9 +307,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createDnssecNegativeZone());
 
-        final Query missingQuery = new Query(buildQueryWithOptPayload(0x5511, "missing.test.com",
-                RRCode.A, 64, true));
-        missingQuery.parseQueries("");
+        final Query missingQuery = Query.parse(buildQueryWithOptPayload(0x5511, "missing.test.com",
+                RRCode.A, 64, true), "");
 
         final byte[] result = new Response(missingQuery, true).getBytes();
 
@@ -341,9 +323,8 @@ public class ResponseTest {
         liveZones.clear();
         liveZones.put(ZONE_NAME, createLargeTxtZone());
 
-        final Query txtQuery = new Query(buildQueryWithOptPayload(0x6611, ZONE_NAME,
-                RRCode.TXT, 64));
-        txtQuery.parseQueries("");
+        final Query txtQuery = Query.parse(buildQueryWithOptPayload(0x6611, ZONE_NAME,
+                RRCode.TXT, 64), "");
 
         final byte[] result = new Response(txtQuery, true).getBytes();
 
@@ -360,9 +341,8 @@ public class ResponseTest {
     // RFC 3597: a type we don't recognize (65 = HTTPS) has no records here.
     @Test
     public void unknownTypeForExistingNameIsNoData() {
-        final Query unknownType = new Query(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
-                .name(ZONE_NAME).u16(65).u16(1).toByteArray());
-        unknownType.parseQueries("");
+        final Query unknownType = Query.parse(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name(ZONE_NAME).u16(65).u16(1).toByteArray(), "");
 
         final byte[] result = new Response(unknownType, true).getBytes();
 
@@ -374,9 +354,8 @@ public class ResponseTest {
 
     @Test
     public void unknownTypeForMissingNameIsNxdomain() {
-        final Query unknownType = new Query(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
-                .name("nothere." + ZONE_NAME).u16(65).u16(1).toByteArray());
-        unknownType.parseQueries("");
+        final Query unknownType = Query.parse(new WireBytes().header(0x1234, 0x0100, 1, 0, 0, 0)
+                .name("nothere." + ZONE_NAME).u16(65).u16(1).toByteArray(), "");
 
         final byte[] result = new Response(unknownType, true).getBytes();
 

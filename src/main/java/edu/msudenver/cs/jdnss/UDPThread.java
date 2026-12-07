@@ -43,20 +43,25 @@ class UDPThread implements Runnable
     }
 
     /**
-     * The reply to send.  An unexpected failure is a bug in JDNSS: it is
+     * The reply to send, or null for a packet that isn't a query.  An
+     * unexpected failure is a bug in JDNSS: it is
      * logged, and the client gets SERVFAIL instead of waiting for a reply
      * that never comes.  (The thread pool would otherwise keep the
      * exception in a Future nobody reads, and it would vanish.)
      * AssertionError is caught too: with assertions on, one of our own
      * internal checks failing is just as much a bug.
      */
-    private byte[] answer(final Query query) {
+    private byte[] answer() {
         try {
-            query.parseQueries(address.toString());
+            final Query query = Query.parse(packet, address.toString());
             return handler.handle(query, address, true);
+        } catch (NotAQueryException e) {
+            // Not a query (too short, or a response): no reply, on purpose.
+            logger.debug("Ignoring packet from {}: {}", address, e.getMessage());
+            return null;
         } catch (RuntimeException | AssertionError e) {
             logger.error("Failed to answer a query from {}", address, e);
-            return ResolverReply.headerOnly(query.getBuffer(), ErrorCodes.SERVFAIL.code);
+            return ResolverReply.headerOnly(packet, ErrorCodes.SERVFAIL.code);
         }
     }
 
@@ -67,15 +72,10 @@ class UDPThread implements Runnable
     {
         logger.traceEntry();
 
-        Query query;
-        try {
-            query = new Query (packet);
-        } catch (IllegalArgumentException e) {
-            // Not a query (too short, or a response): no reply, on purpose.
-            logger.debug("Ignoring packet from {}: {}", address, e.getMessage());
+        byte b[] = answer();
+        if (null == b) {
             return;
         }
-        byte b[] = answer(query);
 
         DatagramPacket reply = new DatagramPacket(b, b.length, address, port);
 

@@ -60,10 +60,10 @@ final class RecursiveQueryHandler implements QueryHandler {
     public byte[] handle(final Query query, final InetAddress client, final boolean udp) {
         DnsMessage request;
         try {
-            request = DnsMessage.parse(query.getBuffer());
+            request = DnsMessage.parse(query.buffer());
         } catch (MalformedMessageException e) {
             logger.debug("Malformed query from {}: {}", client, e.getMessage());
-            return ResolverReply.headerOnly(query.getBuffer(), FORMERR);
+            return ResolverReply.headerOnly(query.buffer(), FORMERR);
         }
 
         int problem = checkRequest(request, query, client);
@@ -82,10 +82,10 @@ final class RecursiveQueryHandler implements QueryHandler {
         if (request.opcode() != 0) {
             return NOTIMP;
         }
-        if (query.getHeader().rcode() == FORMERR) {
+        if (query.header().rcode() == FORMERR) {
             return FORMERR; // Query found a malformed EDNS option
         }
-        if (query.getOptrr() != null && query.getOptrr().isBadVersion()) {
+        if (query.optrr() != null && query.optrr().isBadVersion()) {
             return BADVERS; // we speak EDNS version 0 only
         }
         if (request.questions().size() != 1) {
@@ -135,6 +135,6 @@ final class RecursiveQueryHandler implements QueryHandler {
     }
 
     private static boolean isDnssecOk(final Query query) {
-        return query.getOptrr() != null && query.getOptrr().dnssecOk();
+        return query.optrr() != null && query.optrr().dnssecOk();
     }
 }

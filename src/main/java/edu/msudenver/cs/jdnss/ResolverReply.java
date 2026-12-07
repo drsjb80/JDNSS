@@ -122,7 +122,7 @@ final class ResolverReply {
      * (so BADVERS, 16, is 1 here and 0 in the header).
      */
     private static byte[] buildOpt(final Query query, final int rcode) {
-        OPTRR clientOpt = query.getOptrr();
+        OPTRR clientOpt = query.optrr();
         if (clientOpt == null) {
             return null;
         }
@@ -167,7 +167,7 @@ final class ResolverReply {
      * fragmentation, and never below 512 (RFC 6891 section 6.2.5).
      */
     private static int udpLimit(final Query query) {
-        OPTRR clientOpt = query.getOptrr();
+        OPTRR clientOpt = query.optrr();
         if (clientOpt == null) {
             return CLASSIC_UDP_LIMIT;
         }

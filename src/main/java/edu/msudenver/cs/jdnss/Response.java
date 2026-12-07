@@ -63,7 +63,7 @@ class Response {
         this.query = query;
         // Echo only the questions Query could actually read: a malformed
         // request may claim more than it holds.
-        this.header = Header.replyTo(query.getHeader(), query.getQueries().length);
+        this.header = Header.replyTo(query.header(), query.questions().size());
         this.UDP = UDP;
 
         /*
@@ -74,9 +74,9 @@ class Response {
         has one too (RFC 6891 section 7), but it reports only that error,
         not BADVERS as well.
         */
-        final int requestError = query.getHeader().rcode();
+        final int requestError = query.header().rcode();
         final boolean rejected = ErrorCodes.NOERROR.code != requestError;
-        this.optRecord = query.getOptrr();
+        this.optRecord = query.optrr();
         this.reportBadVersion = !rejected;
 
         if (ErrorCodes.NOTIMPL.code == requestError) {
@@ -86,19 +86,19 @@ class Response {
         } else if (optRecord != null && optRecord.isBadVersion()) {
             // BADVERS: no records; our OPT record carries the error code.
             logger.debug("Answering BADVERS to an EDNS version we don't support");
-        } else if (0 == query.getQueries().length) {
+        } else if (0 == query.questions().size()) {
             // Query let this through only as a request for a server cookie
             // (RFC 7873 section 5.4): nothing to answer, and our OPT record
             // carries the cookie.
             logger.debug("Answering a query for a server cookie alone");
-        } else if (isZoneTransfer(query.getQueries()[0])) {
+        } else if (isZoneTransfer(query.questions().get(0))) {
             // JDNSS leaves zone transfers out on purpose.  A plain REFUSED
             // says so; answering the question normally would send a lone
             // SOA, which looks like a transfer that starts and never ends.
             header = header.withRcode(ErrorCodes.REFUSED).notAuthoritative();
         } else {
             // Query has checked that there is exactly one question here.
-            processQuery(query.getQueries()[0]);
+            processQuery(query.questions().get(0));
         }
 
         reply = buildReply();

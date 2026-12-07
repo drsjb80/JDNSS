@@ -531,7 +531,7 @@ public class HTTPSTest {
         String[] serverCookies = new String[2];
         int[] calls = {0};
         QueryHandler recorder = (query, client, udp) -> {
-            serverCookies[calls[0]++] = query.getOptrr().serverCookie();
+            serverCookies[calls[0]++] = query.optrr().serverCookie();
             return new byte[] {0};
         };
         HttpHandler handler = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false, recorder)

@@ -100,7 +100,7 @@ public class UDPTest {
 
         CompletableFuture<Integer> seenLength = new CompletableFuture<>();
         QueryHandler recordLength = (received, client, udp) -> {
-            seenLength.complete(received.getBuffer().length);
+            seenLength.complete(received.buffer().length);
             return new byte[] {1};
         };
         UDP udp = new UDP(loopbackParts(0), recordLength);

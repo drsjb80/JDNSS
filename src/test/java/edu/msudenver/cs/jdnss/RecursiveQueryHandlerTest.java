@@ -67,8 +67,7 @@ public class RecursiveQueryHandlerTest {
         if (opt != null) {
             w.bytes(opt);
         }
-        Query query = new Query(w.toByteArray());
-        query.parseQueries("/127.0.0.1");
+        Query query = Query.parse(w.toByteArray(), "/127.0.0.1");
         return query;
     }
 
@@ -177,8 +176,7 @@ public class RecursiveQueryHandlerTest {
         byte[] bytes = new WireBytes().header(9, RD, 2, 0, 0, 0)
                 .name("a.example.com").u16(TYPE_A).u16(CLASS_IN)
                 .name("b.example.com").u16(TYPE_A).u16(CLASS_IN).toByteArray();
-        Query twoQuestions = new Query(bytes);
-        twoQuestions.parseQueries("/127.0.0.1");
+        Query twoQuestions = Query.parse(bytes, "/127.0.0.1");
 
         DnsMessage reply = parse(handler(resolver).handle(twoQuestions, ALLOWED, true));
 
@@ -193,7 +191,7 @@ public class RecursiveQueryHandlerTest {
         StubResolver resolver = new StubResolver(upstream(NOERROR, 1));
         // Valid header claiming one question, but the name runs off the end.
         byte[] bytes = new WireBytes().header(0x0102, RD, 1, 0, 0, 0).u8(30).u8('x').toByteArray();
-        Query broken = new Query(bytes);
+        Query broken = Query.parse(bytes, "");
 
         DnsMessage reply = parse(handler(resolver).handle(broken, ALLOWED, true));
 

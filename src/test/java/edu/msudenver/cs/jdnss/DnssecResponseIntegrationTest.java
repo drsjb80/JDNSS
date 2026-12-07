@@ -29,8 +29,7 @@ public class DnssecResponseIntegrationTest {
         liveZones.put(ZONE_NAME, zone);
 
         byte[] queryBytes = buildQuery(0x5f3e, ZONE_NAME, RRCode.A);
-        query = new Query(queryBytes);
-        query.parseQueries("");
+        query = Query.parse(queryBytes, "");
     }
 
     @After

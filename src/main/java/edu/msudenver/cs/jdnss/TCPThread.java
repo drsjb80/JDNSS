@@ -60,13 +60,11 @@ final class TCPThread implements Runnable {
         return Utils.addThem(buffer[0], buffer[1]);
     }
 
-    private Query getQuery(final InputStream is) throws IOException {
+    private byte[] readQuery(final InputStream is) throws IOException {
         // One deadline for the whole query, so a client sending one byte
         // at a time can't keep resetting the clock.
         long deadline = System.nanoTime() + readTimeoutMillis * NANOS_PER_MILLI;
-        byte query[] = readFully(is, getLength(is, deadline), deadline);
-
-        return new Query(query);
+        return readFully(is, getLength(is, deadline), deadline);
     }
 
     private byte[] readFully(final InputStream is, final int length, final long deadline)
@@ -98,18 +96,20 @@ final class TCPThread implements Runnable {
      * AssertionError is caught too: with assertions on, one of our own
      * internal checks failing is just as much a bug.
      */
-    private byte[] answer(final Query q) {
+    private byte[] answer(final byte[] request) {
         try {
-            q.parseQueries(socket.getInetAddress().toString());
+            final Query q = Query.parse(request, String.valueOf(socket.getInetAddress()));
             return handler.handle(q, socket.getInetAddress(), false);
+        } catch (NotAQueryException e) {
+            throw e; // no reply at all: see run()
         } catch (RuntimeException | AssertionError e) {
             logger.error("Failed to answer a query from {}", socket.getInetAddress(), e);
-            return ResolverReply.headerOnly(q.getBuffer(), ErrorCodes.SERVFAIL.code);
+            return ResolverReply.headerOnly(request, ErrorCodes.SERVFAIL.code);
         }
     }
 
-    private void sendResponse(final OutputStream os, final Query q) throws IOException {
-        byte b[] = answer(q);
+    private void sendResponse(final OutputStream os, final byte[] request) throws IOException {
+        byte b[] = answer(request);
 
         byte buffer[] = new byte[2];
         int count = b.length;
@@ -127,11 +127,11 @@ final class TCPThread implements Runnable {
         try (Socket connection = socket) {
             InputStream is = connection.getInputStream();
             OutputStream os = connection.getOutputStream();
-            sendResponse(os, getQuery(is));
+            sendResponse(os, readQuery(is));
         } catch (SocketTimeoutException | EOFException e) {
             // Slow or vanished clients are routine, not server errors.
             logger.debug("Dropping TCP client {}: {}", socket.getInetAddress(), e.getMessage());
-        } catch (IllegalArgumentException e) {
+        } catch (NotAQueryException e) {
             // Not a query (too short, or a response): no reply, on purpose.
             logger.debug("Ignoring message from {}: {}", socket.getInetAddress(), e.getMessage());
         } catch (IOException ioe) {

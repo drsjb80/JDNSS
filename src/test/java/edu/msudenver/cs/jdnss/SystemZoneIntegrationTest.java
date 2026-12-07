@@ -587,8 +587,7 @@ public class SystemZoneIntegrationTest {
     }
 
     private static byte[] queryResponse(final byte[] queryBytes) {
-        final Query query = new Query(queryBytes);
-        query.parseQueries("");
+        final Query query = Query.parse(queryBytes, "");
         return new Response(query, true).getBytes();
     }
 

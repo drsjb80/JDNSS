@@ -158,8 +158,7 @@ public class HTTPS {
             }
 
             try {
-                q = new Query(post_query);
-                q.parseQueries(cookieClientId(t));
+                q = Query.parse(post_query, cookieClientId(t));
                 byte[] answer = handler.handle(q, clientAddress(t), true);
                 return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {
@@ -188,8 +187,7 @@ public class HTTPS {
 
             try {
                 byte[] queryBytes = buildJsonQuery(params);
-                Query q = new Query(queryBytes);
-                q.parseQueries(cookieClientId(t));
+                Query q = Query.parse(queryBytes, cookieClientId(t));
                 byte[] answer = handler.handle(q, clientAddress(t), false);
                 String json = toJsonResponse(answer);
                 return new RenderedResponse(json.getBytes(StandardCharsets.UTF_8), JSON_CONTENT_TYPE);
@@ -205,8 +203,7 @@ public class HTTPS {
         private RenderedResponse getBinaryResponse(final HttpExchange t, final String encodedQuery) {
             try {
                 byte[] decoded = decodeDnsQuery(encodedQuery);
-                Query q = new Query(decoded);
-                q.parseQueries(cookieClientId(t));
+                Query q = Query.parse(decoded, cookieClientId(t));
                 byte[] answer = handler.handle(q, clientAddress(t), true);
                 return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
             } catch (IllegalArgumentException e) {

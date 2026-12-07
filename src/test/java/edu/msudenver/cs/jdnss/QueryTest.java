@@ -1,10 +1,10 @@
 package edu.msudenver.cs.jdnss;
 
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.List;
 
 public class QueryTest
 {
@@ -52,30 +52,23 @@ public class QueryTest
             (byte) 0x9f, (byte) 0x2a, (byte) 0x20, (byte) 0xf7,
             (byte) 0x68};
 
-    private final Query query = new Query(buffer);
-    private final Query digQuery = new Query(digBuffer);
-    private final Query digQueryDNSSEC = new Query(digBufferDNSSEC);
-
-    @Before
-    public void setUp() {
-        query.parseQueries("");
-        digQuery.parseQueries("");
-        digQueryDNSSEC.parseQueries("");
-    }
+    private final Query query = Query.parse(buffer, "");
+    private final Query digQuery = Query.parse(digBuffer, "");
+    private final Query digQueryDNSSEC = Query.parse(digBufferDNSSEC, "");
 
     @Test
     public void Query() {
-        Assert.assertEquals(1, query.getHeader().numQuestions());
-        Assert.assertEquals(1, digQuery.getHeader().numQuestions());
-        Assert.assertEquals(1, digQuery.getHeader().numAdditionals());
-        Assert.assertEquals(1, digQueryDNSSEC.getHeader().numQuestions());
-        Assert.assertEquals(1, digQueryDNSSEC.getHeader().numAdditionals());
+        Assert.assertEquals(1, query.header().numQuestions());
+        Assert.assertEquals(1, digQuery.header().numQuestions());
+        Assert.assertEquals(1, digQuery.header().numAdditionals());
+        Assert.assertEquals(1, digQueryDNSSEC.header().numQuestions());
+        Assert.assertEquals(1, digQueryDNSSEC.header().numAdditionals());
     }
 
     @Test
     public void parseQueries() {
-        Assert.assertFalse(digQuery.getOptrr().dnssecOk());
-        Assert.assertTrue(digQueryDNSSEC.getOptrr().dnssecOk());
+        Assert.assertFalse(digQuery.optrr().dnssecOk());
+        Assert.assertTrue(digQueryDNSSEC.optrr().dnssecOk());
     }
 
     @Test
@@ -84,29 +77,26 @@ public class QueryTest
         malformed[44] = (byte) 0x09;
         malformed[malformed.length - 1] = (byte) 0x00;
 
-        Query malformedQuery = new Query(malformed);
-        malformedQuery.parseQueries("/0:0:0:0:0:");
+        Query malformedQuery = Query.parse(malformed, "/0:0:0:0:0:");
 
         Assert.assertEquals(ErrorCodes.FORMERROR.code,
-                malformedQuery.getHeader().rcode());
+                malformedQuery.header().rcode());
         // The 9-byte cookie option now runs past the OPT record's end, so the
         // OPT is rejected whole and no server cookie is made.
-        Assert.assertNull(malformedQuery.getOptrr());
+        Assert.assertNull(malformedQuery.optrr());
     }
 
     @Test
     public void getBuffer()  {
-        Assert.assertTrue(Arrays.equals(buffer, query.getBuffer()));
+        Assert.assertTrue(Arrays.equals(buffer, query.buffer()));
     }
 
     @Test
     public void unknownQuestionTypeParsesAndIsEchoed() {
-        Query unknown = new Query(new WireBytes().header(1, 0x0100, 1, 0, 0, 0)
-                .name("example.com").u16(65).u16(1).toByteArray());
+        Query unknown = Query.parse(new WireBytes().header(1, 0x0100, 1, 0, 0, 0)
+                .name("example.com").u16(65).u16(1).toByteArray(), "");
 
-        unknown.parseQueries("");
-
-        Question question = unknown.getQueries()[0];
+        Question question = unknown.questions().get(0);
         Assert.assertFalse(question.isKnownType());
         Assert.assertNull(question.type());
         Assert.assertEquals(65, question.typeCode());
@@ -116,32 +106,28 @@ public class QueryTest
 
     @Test
     public void knownQuestionTypeKeepsItsRRCode() {
-        Query known = new Query(new WireBytes().header(1, 0x0100, 1, 0, 0, 0)
-                .name("example.com").u16(28).u16(1).toByteArray());
+        Query known = Query.parse(new WireBytes().header(1, 0x0100, 1, 0, 0, 0)
+                .name("example.com").u16(28).u16(1).toByteArray(), "");
 
-        known.parseQueries("");
-
-        Assert.assertTrue(known.getQueries()[0].isKnownType());
-        Assert.assertEquals(RRCode.AAAA, known.getQueries()[0].type());
-        Assert.assertEquals(28, known.getQueries()[0].typeCode());
+        Assert.assertTrue(known.questions().get(0).isKnownType());
+        Assert.assertEquals(RRCode.AAAA, known.questions().get(0).type());
+        Assert.assertEquals(28, known.questions().get(0).typeCode());
     }
 
     @Test
-    public void getQueries() {
-        Question[] queries = query.getQueries();
-        Assert.assertEquals(1, queries.length);
-        Assert.assertEquals("www.test.com", queries[0].name());
-        Assert.assertEquals(RRCode.A, queries[0].type());
-        Assert.assertEquals(1, queries[0].qclass());
+    public void questions() {
+        List<Question> queries = query.questions();
+        Assert.assertEquals(1, queries.size());
+        Assert.assertEquals("www.test.com", queries.get(0).name());
+        Assert.assertEquals(RRCode.A, queries.get(0).type());
+        Assert.assertEquals(1, queries.get(0).qclass());
 
-        Question[] bindQueries = digQuery.getQueries();
-        Assert.assertEquals(1, bindQueries.length);
-        Assert.assertEquals(1, digQuery.getHeader().numAdditionals());
-        Assert.assertEquals("www.test.com", bindQueries[0].name());
-        Assert.assertEquals(RRCode.A, bindQueries[0].type());
-        Assert.assertEquals(1, bindQueries[0].qclass());
-        // Assert.assertEquals(Utils.OPT, bindQueries[1].getType());
-        // Assert.assertEquals(1, bindQueries[1].getQclass());
+        List<Question> bindQueries = digQuery.questions();
+        Assert.assertEquals(1, bindQueries.size());
+        Assert.assertEquals(1, digQuery.header().numAdditionals());
+        Assert.assertEquals("www.test.com", bindQueries.get(0).name());
+        Assert.assertEquals(RRCode.A, bindQueries.get(0).type());
+        Assert.assertEquals(1, bindQueries.get(0).qclass());
     }
 
     @Test

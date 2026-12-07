@@ -77,8 +77,7 @@ final class ServedZones {
             long ttl = (long) edns.version() << 16 | (edns.dnssecOk() ? doBit : 0);
             question.u8(0).u16(typeOpt).u16(edns.payloadSize()).u32(ttl).u16(0);
         }
-        Query query = new Query(question.toByteArray());
-        query.parseQueries("192.0.2.99");
+        Query query = Query.parse(question.toByteArray(), "192.0.2.99");
         return DnsMessage.parse(new Response(query, udp).getBytes());
     }
 

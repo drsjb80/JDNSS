@@ -102,8 +102,7 @@ public class RequestValidationTest {
     }
 
     private static DnsMessage reply(final byte[] request) throws MalformedMessageException {
-        Query query = new Query(request);
-        query.parseQueries("/127.0.0.1");
+        Query query = Query.parse(request, "/127.0.0.1");
         return DnsMessage.parse(new AuthoritativeQueryHandler().handle(query, null, true));
     }
 
@@ -120,7 +119,7 @@ public class RequestValidationTest {
 
     @Test
     public void somethingShorterThanAHeaderIsNotAQuery() {
-        Assert.assertThrows(IllegalArgumentException.class, () -> new Query(new byte[11]));
+        Assert.assertThrows(NotAQueryException.class, () -> Query.parse(new byte[11], ""));
     }
 
     @Test
@@ -129,7 +128,7 @@ public class RequestValidationTest {
         // servers, so a packet with QR set is dropped.
         byte[] response = request(QR | RD, 0).toByteArray();
 
-        Assert.assertThrows(IllegalArgumentException.class, () -> new Query(response));
+        Assert.assertThrows(NotAQueryException.class, () -> Query.parse(response, ""));
     }
 
     // ---- answered normally ----
@@ -366,8 +365,7 @@ public class RequestValidationTest {
     }
 
     private static byte[] rawReply(final byte[] request) {
-        Query query = new Query(request);
-        query.parseQueries("/127.0.0.1");
+        Query query = Query.parse(request, "/127.0.0.1");
         return new AuthoritativeQueryHandler().handle(query, null, true);
     }
 
@@ -391,8 +389,7 @@ public class RequestValidationTest {
         // more than that either: bigger replies are split into IP fragments,
         // which are often lost.
         byte[] request = askForBig(4096);
-        Query overTcp = new Query(request);
-        overTcp.parseQueries("/127.0.0.1");
+        Query overTcp = Query.parse(request, "/127.0.0.1");
         byte[] whole = new AuthoritativeQueryHandler().handle(overTcp, null, false);
         Assert.assertTrue("the whole reply is over 1232 bytes", whole.length > 1232);
 
@@ -462,8 +459,7 @@ public class RequestValidationTest {
     @Test
     public void additionalRecordsAreSentWhenThereIsRoom() throws Exception {
         // Over TCP, where there is no limit.
-        Query query = new Query(askForMx(4096));
-        query.parseQueries("/127.0.0.1");
+        Query query = Query.parse(askForMx(4096), "/127.0.0.1");
         DnsMessage reply = DnsMessage.parse(new AuthoritativeQueryHandler().handle(query, null, false));
 
         Assert.assertEquals(0, reply.flags() & TC);

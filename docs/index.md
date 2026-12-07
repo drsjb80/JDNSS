@@ -20,7 +20,7 @@ own program, with its own page here:
 
 | Program | What it does | Ask it with |
 |:--|:--|:--|
-| [**JDNSS**](server/), the authoritative server | Answers for the zones it is given, from zone files, over UDP, TCP, TLS (DoT) and HTTPS (DoH). It never asks anyone else. | `dig @127.0.0.1 -p 5300 www.test.com` |
+| [**JDNSS**](server/), the authoritative server | Answers for the zones it is given, from zone files or [a database](server/database), over UDP, TCP, TLS (DoT) and HTTPS (DoH). It never asks anyone else. | `dig @127.0.0.1 -p 5300 www.test.com` |
 | [**JDNSSResolver**](resolver), the recursive resolver | Finds the answer to any question, starting at the root servers or asking an upstream resolver, and caches what it learns. It has no zones of its own. | `dig @127.0.0.1 -p 5300 example.com` |
 | [**JDNSSmDNS**](mdns), the Multicast DNS responder | Answers for one `.local` name, and a service, on the local network, with no server at all, as printers and phones do. | `dns-sd -G v4 lab3.local` |
 

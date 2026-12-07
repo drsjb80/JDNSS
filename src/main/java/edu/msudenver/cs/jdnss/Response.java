@@ -196,8 +196,8 @@ class Response {
     RFC 4035 section 3.1.4: a referral says whether the child zone is
     signed.  If it is, the parent has its DS records, which go along with
     their signatures; a resolver trusts the child's keys through them.  If
-    not, the NSEC at the cut, which has no DS among its types, proves it.
-    (The NS records aren't signed: they belong to the child.)
+    not, the proof that the cut has no DS: its NSEC, or NSEC3 (RFC 5155
+    section 7.2.7).  (The NS records aren't signed: they belong to the child.)
     */
     private void addDelegationSigner(final String cut) {
         final List<RR> signers = zone.get(RRCode.DS, cut);
@@ -208,10 +208,7 @@ class Response {
             addRRSignature(RRCode.DS, cut, ResponseSection.AUTHORITY);
             return;
         }
-        for (NSECRR nsec : NsecProof.forNoData(zone, cut)) {
-            appendToSection(ResponseSection.AUTHORITY, nsec.getBytes(nsec.getName(), minimum));
-            addRRSignature(RRCode.NSEC, nsec.getName(), ResponseSection.AUTHORITY);
-        }
+        addProof(noDataProof(cut));
     }
 
     private boolean prepareQueryContext(final String name) {
@@ -308,12 +305,27 @@ class Response {
     }
 
     private void addDenialProof(final String deniedName) {
-        final List<NSECRR> proof = zone.exists(deniedName)
-                ? NsecProof.forNoData(zone, deniedName)
-                : NsecProof.forNoSuchName(zone, deniedName);
-        for (NSECRR nsec : proof) {
-            appendToSection(ResponseSection.AUTHORITY, nsec.getBytes(nsec.getName(), minimum));
-            addRRSignature(RRCode.NSEC, nsec.getName(), ResponseSection.AUTHORITY);
+        addProof(zone.exists(deniedName) ? noDataProof(deniedName) : noSuchNameProof(deniedName));
+    }
+
+    /** A zone is signed with NSEC (RFC 4035) or NSEC3 (RFC 5155); the proofs differ. */
+    private List<? extends RR> noDataProof(final String name) {
+        return Nsec3Proof.isUsedBy(zone)
+                ? Nsec3Proof.forNoData(zone, name)
+                : NsecProof.forNoData(zone, name);
+    }
+
+    private List<? extends RR> noSuchNameProof(final String name) {
+        return Nsec3Proof.isUsedBy(zone)
+                ? Nsec3Proof.forNoSuchName(zone, name)
+                : NsecProof.forNoSuchName(zone, name);
+    }
+
+    /** Each NSEC or NSEC3 record, with its signatures. */
+    private void addProof(final List<? extends RR> proof) {
+        for (RR record : proof) {
+            appendToSection(ResponseSection.AUTHORITY, record.getBytes(record.getName(), minimum));
+            addRRSignature(record.getType(), record.getName(), ResponseSection.AUTHORITY);
         }
     }
 
@@ -568,7 +580,12 @@ class Response {
 
     private Map.Entry<String, List<RR>> findRR(final RRCode type, final String name) {
         logger.traceEntry();
-        final List<RR> list = zone.get(type, name);
+        // RFC 5155 section 7.2.8: NSEC3 records aren't data at any name.  A
+        // question for one is answered as for a type the name doesn't have,
+        // or, at a hashed name, as for a name that doesn't exist.
+        final List<RR> list = RRCode.NSEC3 == type
+                ? Collections.emptyList()
+                : zone.get(type, name);
         if (list.isEmpty()) {
             logger.debug("Didn't find: " + name);
             return handleMissingRecordLookup(type, name);

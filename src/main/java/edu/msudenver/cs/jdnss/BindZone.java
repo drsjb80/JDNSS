@@ -33,13 +33,20 @@ class BindZone extends Zone {
      * A name exists if it has records of any type, or if a name below it
      * does: _udp.example.com has no records of its own, but exists when
      * _sip._udp.example.com does (an "empty non-terminal", RFC 8020).
+     *
+     * The hashed names NSEC3 records are at don't count (RFC 5155 section
+     * 7.2.8), so neither do those records or their signatures; every name
+     * that does count has other records too.
      */
     @Override
     boolean exists(final String name) {
         final String key = keyFor(name);
         final String below = "." + key;
-        for (Map<String, List<RR>> table : tableOfTables.values()) {
-            for (String owner : table.keySet()) {
+        for (Map.Entry<RRCode, Map<String, List<RR>>> entry : tableOfTables.entrySet()) {
+            if (RRCode.NSEC3 == entry.getKey() || RRCode.RRSIG == entry.getKey()) {
+                continue;
+            }
+            for (String owner : entry.getValue().keySet()) {
                 if (owner.equals(key) || owner.endsWith(below)) {
                     return true;
                 }

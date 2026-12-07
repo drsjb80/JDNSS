@@ -788,6 +788,19 @@ class Parser {
     }
 
     /**
+     * One word as written, in quotes or not, such as a CAA record's tag
+     * (issue) or value ("letsencrypt.org").  Unlike getDomain, nothing is
+     * added to it.
+     */
+    String getWord() {
+        final int raw = getOneWord();
+        if (StreamTokenizer.TT_WORD == raw || '"' == raw) {
+            return st.sval;
+        }
+        throw parseFailure("Expecting a word at line " + st.lineno());
+    }
+
+    /**
      * One or more quoted strings, as in TXT "first" "second", or in
      * parentheses over several lines (RFC 1035 section 5.1).  Without
      * parentheses it reads one token past the last string, then pushes it

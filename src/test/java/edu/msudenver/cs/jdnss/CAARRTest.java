@@ -69,4 +69,14 @@ public class CAARRTest {
         Assert.assertEquals(tag, caa.getTag());
         Assert.assertEquals(value, caa.getValue());
     }
+
+    @Test
+    public void aTagIsOneTo15LettersAndDigits() {
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> new CAARR("example.com", 3600, 0, "", "x"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> new CAARR("example.com", 3600, 0, "is-sue", "x"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> new CAARR("example.com", 3600, 0, "a".repeat(16), "x"));
+    }
 }

@@ -320,6 +320,27 @@ public class ParserTest {
     }
 
     @Test
+    public void caaRecordsAreReadAsTheyAreWritten() throws Exception {
+        // RFC 8659 section 4.1: the tag is a bare word, the value quoted.
+        String zoneText = String.join("\n",
+                "$ORIGIN example.com.",
+                "@ IN SOA ns1.example.com. hostmaster.example.com. ( 1 7200 3600 1209600 3600 )",
+                "@ CAA 0 issue \"letsencrypt.org\"",
+                "@ CAA 128 iodef \"mailto:security@example.com\"",
+                "@ CAA 0 issuewild ca.example.net");
+
+        BindZone zone = parseZone(zoneText, "example.com");
+        List<RR> caa = zone.get(RRCode.CAA, "example.com");
+
+        Assert.assertEquals(3, caa.size());
+        byte[] first = caa.get(0).getBytes();
+        Assert.assertEquals(0, first[0]);
+        Assert.assertEquals(5, first[1]);
+        Assert.assertEquals("issueletsencrypt.org",
+                new String(first, 2, first.length - 2, StandardCharsets.US_ASCII));
+    }
+
+    @Test
     public void originDirectiveChangesSubsequentRelativeNames() throws Exception {
         String zoneText = String.join("\n",
                 "$ORIGIN test.com.",

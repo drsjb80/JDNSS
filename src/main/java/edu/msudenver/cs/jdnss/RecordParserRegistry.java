@@ -92,8 +92,9 @@ final class RecordParserRegistry {
 
         REGISTRY.put(RRCode.CAA, (parser, context) -> {
             final int flags = parser.getInt("flags");
-            final String tag = parser.getString();
-            final String value = parser.getString();
+            // RFC 8659 section 4.1: issue "letsencrypt.org"
+            final String tag = parser.getWord();
+            final String value = parser.getWord();
             context.getZone().add(context.getCurrentName(),
                 new CAARR(context.getCurrentName(), context.getCurrentTTL(), flags, tag, value));
         });

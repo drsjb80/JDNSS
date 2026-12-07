@@ -259,7 +259,11 @@ class Response {
         if (optRecord != null) {
             DNSSEC = optRecord.isDNSSEC();
             // RFC 6891 section 6.2.3: a size below 512 is treated as 512.
-            maximumPayload = Math.max(MINIMUM_UDP_PAYLOAD, optRecord.getPayloadSize());
+            // And no more than our own size, 1232 (DNS Flag Day 2020): a
+            // bigger UDP reply is split into IP fragments, which firewalls
+            // often drop and attackers can forge.  TCP has no such limit.
+            maximumPayload = Math.min(OPTRR.OUR_UDP_PAYLOAD,
+                    Math.max(MINIMUM_UDP_PAYLOAD, optRecord.getPayloadSize()));
         }
     }
 

@@ -386,6 +386,23 @@ public class RequestValidationTest {
     }
 
     @Test
+    public void aClientOfferingMoreThan1232BytesGetsAtMost1232() throws Exception {
+        // We say we take 1232 bytes over UDP (DNS Flag Day 2020), and send no
+        // more than that either: bigger replies are split into IP fragments,
+        // which are often lost.
+        byte[] request = askForBig(4096);
+        Query overTcp = new Query(request);
+        overTcp.parseQueries("/127.0.0.1");
+        byte[] whole = new AuthoritativeQueryHandler().handle(overTcp, null, false);
+        Assert.assertTrue("the whole reply is over 1232 bytes", whole.length > 1232);
+
+        byte[] raw = rawReply(request);
+
+        Assert.assertTrue("at most 1232 bytes, got " + raw.length, raw.length <= 1232);
+        Assert.assertEquals(TC, DnsMessage.parse(raw).flags() & TC);
+    }
+
+    @Test
     public void aReplyTooBigWithoutEdnsIsTruncatedTo512() throws Exception {
         byte[] raw = rawReply(askForBig(null));
 
@@ -431,7 +448,10 @@ public class RequestValidationTest {
 
     @Test
     public void additionalRecordsAreSentWhenThereIsRoom() throws Exception {
-        DnsMessage reply = DnsMessage.parse(rawReply(askForMx(4096)));
+        // Over TCP, where there is no limit.
+        Query query = new Query(askForMx(4096));
+        query.parseQueries("/127.0.0.1");
+        DnsMessage reply = DnsMessage.parse(new AuthoritativeQueryHandler().handle(query, null, false));
 
         Assert.assertEquals(0, reply.flags() & TC);
         Assert.assertEquals("the addresses and our OPT", BIG_RRSET_SIZE + 1,
@@ -446,15 +466,6 @@ public class RequestValidationTest {
 
         Assert.assertEquals(wholeLength, raw.length);
         Assert.assertEquals(0, DnsMessage.parse(raw).flags() & TC);
-    }
-
-    @Test
-    public void aReplyThatFitsTheClientsLimitIsSentWhole() throws Exception {
-        byte[] raw = rawReply(askForBig(4096));
-        DnsMessage reply = DnsMessage.parse(raw);
-
-        Assert.assertEquals(0, reply.flags() & TC);
-        Assert.assertEquals(BIG_RRSET_SIZE, reply.answers().size());
     }
 
     // ---- BADVERS ----

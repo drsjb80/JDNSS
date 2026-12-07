@@ -481,11 +481,11 @@ public class SystemZoneIntegrationTest {
 
         final byte[] result = queryResponse(buildDnssecQuery(0x613e, "dnssec.com", RRCode.A));
 
-        assertResponseHeader(result, 1, 2, 3, 5, 0);
+        // With their signatures, the additional records would take the reply
+        // over 1232 bytes, our limit for UDP, so only our OPT record is left.
+        assertResponseHeader(result, 1, 2, 3, 1, 0);
 
         Assert.assertTrue(containsIpv4(result, 192, 168, 1, 2));
-        Assert.assertTrue(containsIpv4(result, 192, 168, 0, 1));
-        Assert.assertTrue(containsIpv4(result, 192, 168, 0, 2));
     }
 
     @Test

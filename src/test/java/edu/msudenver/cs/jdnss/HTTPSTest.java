@@ -18,6 +18,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -123,7 +124,7 @@ public class HTTPSTest {
     }
 
     @Test
-    public void malformedGetQueryReturns500() throws Exception {
+    public void malformedGetQueryReturns400() throws Exception {
         HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
         HttpHandler handler = https.createHandler();
 
@@ -132,12 +133,12 @@ public class HTTPSTest {
 
         handler.handle(exchange);
 
-        verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange).sendResponseHeaders(400, -1);
         verify(exchange, never()).getResponseBody();
     }
 
     @Test
-    public void getRequestWithNullQueryReturns500() throws Exception {
+    public void getRequestWithNullQueryReturns400() throws Exception {
         HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
         HttpHandler handler = https.createHandler();
 
@@ -146,11 +147,11 @@ public class HTTPSTest {
 
         handler.handle(exchange);
 
-        verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange).sendResponseHeaders(400, -1);
     }
 
     @Test
-    public void getRequestWithInvalidBase64Returns500() throws Exception {
+    public void getRequestWithInvalidBase64Returns400() throws Exception {
         HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
         HttpHandler handler = https.createHandler();
 
@@ -159,7 +160,7 @@ public class HTTPSTest {
 
         handler.handle(exchange);
 
-        verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange).sendResponseHeaders(400, -1);
         verify(exchange, never()).getResponseBody();
     }
 
@@ -180,6 +181,53 @@ public class HTTPSTest {
         handler.handle(exchange);
 
         verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange, never()).getResponseBody();
+    }
+
+    // A request the client got wrong is a 400; 500 is kept for our faults.
+
+    @Test
+    public void postOfAResponseRatherThanAQueryReturns400() throws Exception {
+        byte[] packet = buildQueryPacket();
+        packet[2] |= (byte) 0x80; // QR: this is a response
+        assertBadRequest(baseExchange("POST", new URI("/dns-query"),
+                new ByteArrayInputStream(packet)));
+    }
+
+    @Test
+    public void postShorterThanAHeaderReturns400() throws Exception {
+        assertBadRequest(baseExchange("POST", new URI("/dns-query"),
+                new ByteArrayInputStream(new byte[] {0, 1, 2})));
+    }
+
+    @Test
+    public void postLargerThanAnyDnsMessageReturns400() throws Exception {
+        // A DNS message is at most 65535 bytes, so there is no reason to
+        // read more than that from a client.
+        byte[] packet = Arrays.copyOf(buildQueryPacket(), 65536);
+        assertBadRequest(baseExchange("POST", new URI("/dns-query"),
+                new ByteArrayInputStream(packet)));
+    }
+
+    @Test
+    public void getWithDnsParameterShorterThanAHeaderReturns400() throws Exception {
+        String tooShort = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {0, 1, 2});
+        assertBadRequest(baseExchange("GET", new URI("/dns-query?dns=" + tooShort),
+                new ByteArrayInputStream(new byte[0])));
+    }
+
+    @Test
+    public void getWithEmptyNameReturns400() throws Exception {
+        assertBadRequest(baseExchange("GET", new URI("/dns-query?type=A"),
+                new ByteArrayInputStream(new byte[0])));
+    }
+
+    private void assertBadRequest(final HttpExchange exchange) throws Exception {
+        HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
+
+        https.createHandler().handle(exchange);
+
+        verify(exchange).sendResponseHeaders(400, -1);
         verify(exchange, never()).getResponseBody();
     }
 
@@ -212,7 +260,7 @@ public class HTTPSTest {
     }
 
     @Test
-    public void getJsonRequestWithInvalidTypeReturns500() throws Exception {
+    public void getJsonRequestWithInvalidTypeReturns400() throws Exception {
         HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
         HttpHandler handler = https.createHandler();
 
@@ -222,7 +270,7 @@ public class HTTPSTest {
 
         handler.handle(exchange);
 
-        verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange).sendResponseHeaders(400, -1);
         verify(exchange, never()).getResponseBody();
     }
 
@@ -297,7 +345,7 @@ public class HTTPSTest {
 
         https.createHandler().handle(exchange);
 
-        verify(exchange).sendResponseHeaders(500, -1);
+        verify(exchange).sendResponseHeaders(400, -1);
         verify(exchange, never()).getResponseBody();
     }
 

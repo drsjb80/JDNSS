@@ -27,6 +27,8 @@ public class HTTPS {
     private final Logger logger = JDNSS.logger;
     private static final String DNS_MESSAGE_CONTENT_TYPE = "application/dns-message";
     private static final String JSON_CONTENT_TYPE = "application/dns-json; charset=utf-8";
+    // A DNS message has a 16-bit length (RFC 1035 4.2.2), so none is longer.
+    private static final int MAXIMUM_DNS_MESSAGE = 0xffff;
 
     private final QueryHandler handler;
 
@@ -100,22 +102,34 @@ public class HTTPS {
     private class MyHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange t) throws IOException {
-            RenderedResponse rendered = null;
-
-            switch (t.getRequestMethod()) {
-                case "GET":
-                    rendered = getResponse(t);
-                    break;
-                case "POST":
-                    rendered = postResponse(t);
-                    break;
-                default:
-                    logger.warn("Unsupported DoH method: {}", t.getRequestMethod());
-                    t.sendResponseHeaders(405, -1);
-                    return;
+            final String method = t.getRequestMethod();
+            if (!"GET".equals(method) && !"POST".equals(method)) {
+                logger.warn("Unsupported DoH method: {}", method);
+                t.sendResponseHeaders(405, -1);
+                return;
             }
 
-            if (rendered == null) {
+            // Reading the request can fail only because of what the client
+            // sent, so that is a 400.  Answering it can fail only through a
+            // fault of ours, so that is a 500.
+            final DohRequest request;
+            try {
+                request = "GET".equals(method) ? readGet(t) : readPost(t);
+            } catch (IllegalArgumentException e) {
+                logger.debug("Bad DoH request: {}", e.getMessage());
+                t.sendResponseHeaders(400, -1);
+                return;
+            } catch (IOException e) {
+                logger.debug("Unable to read DoH request body: {}", e.getMessage());
+                t.sendResponseHeaders(500, -1);
+                return;
+            }
+
+            final RenderedResponse rendered;
+            try {
+                rendered = answer(t, request);
+            } catch (RuntimeException e) {
+                logger.catching(e);
                 t.sendResponseHeaders(500, -1);
                 return;
             }
@@ -125,94 +139,59 @@ public class HTTPS {
             }
 
             t.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-            if (rendered.contentType != null) {
-                t.getResponseHeaders().set("Content-Type", rendered.contentType);
-            }
+            t.getResponseHeaders().set("Content-Type", rendered.contentType());
 
-            logger.trace("Encoded response length: {}", rendered.body.length);
-            t.sendResponseHeaders(200, rendered.body.length);
+            logger.trace("Encoded response length: {}", rendered.body().length);
+            t.sendResponseHeaders(200, rendered.body().length);
 
             try (OutputStream os = t.getResponseBody()) {
-                os.write(rendered.body);
+                os.write(rendered.body());
             }
         }
 
-        private RenderedResponse postResponse(HttpExchange t) {
-            Query q;
-            List<Byte> ar = new ArrayList<>();
-
+        /** A POST carries the DNS message itself as its body. */
+        private DohRequest readPost(final HttpExchange t) throws IOException {
+            final byte[] body;
             try (InputStream is = t.getRequestBody()) {
-                int c;
-                while ((c = is.read()) != -1) {
-                    ar.add((byte) c);
-                }
-            } catch (IOException ioe) {
-                logger.debug("Unable to read DoH POST request body: {}", ioe.getMessage());
-                return null;
+                // Read one byte past the largest DNS message, so a body that
+                // is too big is noticed without reading all of it.
+                body = is.readNBytes(MAXIMUM_DNS_MESSAGE + 1);
             }
-
-            byte[] post_query = new byte[ar.size()];
-            int count = 0;
-            for (Byte b : ar) {
-                post_query[count++] = b;
+            if (body.length > MAXIMUM_DNS_MESSAGE) {
+                throw new IllegalArgumentException("body larger than a DNS message");
             }
-
-            try {
-                q = Query.parse(post_query, cookieClientId(t));
-                byte[] answer = handler.handle(q, clientAddress(t), true);
-                return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
-            } catch (IllegalArgumentException e) {
-                logger.debug("Invalid DoH POST query: {}", e.getMessage());
-                return null;
-            } catch (RuntimeException e) {
-                logger.catching(e);
-                return null;
-            }
+            return new DohRequest(Query.parse(body, cookieClientId(t)), false);
         }
 
-        private RenderedResponse getResponse(HttpExchange t) {
-            String query = t.getRequestURI().getQuery();
+        /**
+         * A GET carries either a base64url DNS message in dns=, or a name
+         * (and optional type) for the JSON API.
+         */
+        private DohRequest readGet(final HttpExchange t) {
+            final String query = t.getRequestURI().getQuery();
             if (query == null) {
-                return null;
+                throw new IllegalArgumentException("no query string");
             }
 
-            Map<String, String> params = parseQueryParameters(query);
+            final Map<String, String> params = parseQueryParameters(query);
             if (params.containsKey("dns")) {
-                return getBinaryResponse(t, params.get("dns"));
+                final byte[] decoded = decodeDnsQuery(params.get("dns"));
+                return new DohRequest(Query.parse(decoded, cookieClientId(t)), false);
             }
-
-            if (!params.containsKey("name")) {
-                return null;
+            if (params.containsKey("name")) {
+                final byte[] queryBytes = buildJsonQuery(params);
+                return new DohRequest(Query.parse(queryBytes, cookieClientId(t)), true);
             }
-
-            try {
-                byte[] queryBytes = buildJsonQuery(params);
-                Query q = Query.parse(queryBytes, cookieClientId(t));
-                byte[] answer = handler.handle(q, clientAddress(t), false);
-                String json = toJsonResponse(answer);
-                return new RenderedResponse(json.getBytes(StandardCharsets.UTF_8), JSON_CONTENT_TYPE);
-            } catch (IllegalArgumentException e) {
-                logger.debug("Invalid DoH JSON query: {}", e.getMessage());
-                return null;
-            } catch (RuntimeException e) {
-                logger.catching(e);
-                return null;
-            }
+            throw new IllegalArgumentException("neither dns nor name given");
         }
 
-        private RenderedResponse getBinaryResponse(final HttpExchange t, final String encodedQuery) {
-            try {
-                byte[] decoded = decodeDnsQuery(encodedQuery);
-                Query q = Query.parse(decoded, cookieClientId(t));
-                byte[] answer = handler.handle(q, clientAddress(t), true);
-                return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
-            } catch (IllegalArgumentException e) {
-                logger.debug("Invalid DoH binary query: {}", e.getMessage());
-                return null;
-            } catch (RuntimeException e) {
-                logger.catching(e);
-                return null;
+        private RenderedResponse answer(final HttpExchange t, final DohRequest request) {
+            final byte[] answer = handler.handle(request.query(), clientAddress(t), !request.json());
+            if (request.json()) {
+                final String json = toJsonResponse(answer);
+                return new RenderedResponse(json.getBytes(StandardCharsets.UTF_8), JSON_CONTENT_TYPE);
             }
+            return new RenderedResponse(answer, DNS_MESSAGE_CONTENT_TYPE);
         }
 
         private InetAddress clientAddress(final HttpExchange t) {
@@ -589,14 +568,12 @@ public class HTTPS {
         }
     }
 
-    private static final class RenderedResponse {
-        private final byte[] body;
-        private final String contentType;
+    /** A request read from the client: the query, and whether it came from the JSON API. */
+    private record DohRequest(Query query, boolean json) {
+    }
 
-        private RenderedResponse(final byte[] body, final String contentType) {
-            this.body = body;
-            this.contentType = contentType;
-        }
+    /** What goes back to the client: the body, and its Content-Type. */
+    private record RenderedResponse(byte[] body, String contentType) {
     }
 
     private static final class ParseResult<T> {

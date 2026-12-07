@@ -40,6 +40,7 @@ class Response {
     private final boolean UDP;
     private final Query query;
     private final OPTRR optRecord;
+    private final boolean reportBadVersion;
     private final byte[] reply;
 
     // Enough for any real chain of CNAMEs, and a stop for a loop of them.
@@ -70,12 +71,14 @@ class Response {
         Query marks its header FORMERR or NOTIMP when it can't treat the
         request as an ordinary query (for example, a COOKIE option of an
         impossible length, or a NOTIFY).  That error is the whole answer: no
-        records, and no OPT record, since the request may not have had a
-        usable one.
+        records.  If the request had an OPT record we could read, the reply
+        has one too (RFC 6891 section 7), but it reports only that error,
+        not BADVERS as well.
         */
         final int requestError = query.getHeader().getRcode();
         final boolean rejected = ErrorCodes.NOERROR.getCode() != requestError;
-        this.optRecord = rejected ? null : query.getOptrr();
+        this.optRecord = query.getOptrr();
+        this.reportBadVersion = !rejected;
 
         if (ErrorCodes.NOTIMPL.getCode() == requestError) {
             header.markNotImplemented();
@@ -770,7 +773,7 @@ class Response {
         responders MUST include an OPT record in their respective responses.
          */
         if (optRecord != null) {
-            return Utils.combine(responseBytes, optRecord.getBytes());
+            return Utils.combine(responseBytes, optRecord.getBytes(reportBadVersion));
         }
 
         return responseBytes;

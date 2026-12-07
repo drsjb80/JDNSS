@@ -403,6 +403,19 @@ public class RequestValidationTest {
     }
 
     @Test
+    public void aFormerrForABadCookieStillHasAnOpt() throws Exception {
+        // RFC 6891 section 7: a reply to a request with an OPT has one too,
+        // so the client knows we speak EDNS.  The bad cookie isn't echoed.
+        byte[] options = new WireBytes().u16(OPTION_COOKIE).u16(12)
+                .bytes(new byte[12]).toByteArray();
+        DnsMessage reply = reply(noQuestionWithOpt(options));
+
+        Assert.assertEquals(FORMERR, reply.rcode());
+        Assert.assertNotNull("an OPT record", optIn(reply));
+        Assert.assertNull("no cookie", cookieIn(optIn(reply)));
+    }
+
+    @Test
     public void aReplyTooBigWithoutEdnsIsTruncatedTo512() throws Exception {
         byte[] raw = rawReply(askForBig(null));
 

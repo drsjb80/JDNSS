@@ -162,8 +162,14 @@ class OPTRR {
      * these upper bits with 0 in the header.
      */
     byte[] getBytes() {
+        return getBytes(true);
+    }
+
+    /** As above; without BADVERS when the reply already reports another error. */
+    byte[] getBytes(final boolean reportBadVersion) {
         byte[] options = new byte[0];
-        if (isCookie() && serverCookie != null) {
+        // A malformed cookie is the error being reported: not sent back.
+        if (isCookie() && serverCookie != null && !hasFormErr()) {
             options = Utils.combine(Utils.getTwoBytes(COOKIE_OPTION_CODE, 2),
                     Utils.getTwoBytes(clientCookie.length + serverCookie.length, 2));
             options = Utils.combine(options, Utils.combine(clientCookie, serverCookie));
@@ -172,7 +178,7 @@ class OPTRR {
         byte[] a = {(byte) ROOT_LABEL};
         a = Utils.combine(a, Utils.getTwoBytes(OPT_TYPE_CODE, 2));
         a = Utils.combine(a, Utils.getTwoBytes(OUR_UDP_PAYLOAD, 2));
-        a = Utils.combine(a, (byte) (isBadVersion() ? 1 : 0)); // extended RCODE
+        a = Utils.combine(a, (byte) (reportBadVersion && isBadVersion() ? 1 : 0)); // extended RCODE
         a = Utils.combine(a, (byte) 0); // EDNS version
         a = Utils.combine(a, Utils.getTwoBytes(DNSSEC ? DO_BIT : 0, 2));
         a = Utils.combine(a, Utils.getTwoBytes(options.length, 2));

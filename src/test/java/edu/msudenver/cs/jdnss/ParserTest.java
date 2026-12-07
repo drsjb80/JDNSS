@@ -272,6 +272,42 @@ public class ParserTest {
     }
 
     @Test
+    public void theRecordAfterParenthesesHasItsOwnName() throws Exception {
+        String zoneText = String.join("\n",
+                "$ORIGIN example.com.",
+                "@ IN SOA ns1.example.com. hostmaster.example.com. ( 1 7200 3600 1209600 3600 )",
+                "key TXT ( \"ab\"",
+                "          \"c\" )",
+                "",
+                "; a comment",
+                "cafe IN TXT \"d\"");
+
+        BindZone zone = parseZone(zoneText, "example.com");
+
+        Assert.assertEquals(1, zone.get(RRCode.TXT, "key.example.com").size());
+        Assert.assertEquals(1, zone.get(RRCode.TXT, "cafe.example.com").size());
+    }
+
+    @Test
+    public void namesSpelledWithHexDigitsAreNames() throws Exception {
+        // "a", "cafe" and "beef" are also hexadecimal numbers, which the
+        // tokenizer reads as such: they were dropped as owners and targets.
+        String zoneText = String.join("\n",
+                "$ORIGIN example.com.",
+                "@ IN SOA ns1.example.com. hostmaster.example.com. ( 1 7200 3600 1209600 3600 )",
+                "a IN A 192.0.2.1",
+                "cafe IN A 192.0.2.2",
+                "www IN CNAME beef");
+
+        BindZone zone = parseZone(zoneText, "example.com");
+
+        Assert.assertEquals(1, zone.get(RRCode.A, "a.example.com").size());
+        Assert.assertEquals(1, zone.get(RRCode.A, "cafe.example.com").size());
+        Assert.assertEquals("beef.example.com",
+                zone.get(RRCode.CNAME, "www.example.com").get(0).getString());
+    }
+
+    @Test
     public void aTxtRecordWithNoStringsIsLeftOut() throws Exception {
         String zoneText = String.join("\n",
                 "$ORIGIN example.com.",

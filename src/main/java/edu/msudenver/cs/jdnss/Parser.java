@@ -624,6 +624,11 @@ class Parser {
                 case INADDR:
                     token = handleNameToken();
                     break;
+                case HEX:
+                    // A name like "a" or "cafe" that is also a hex number.
+                    stringValue = relativeName(stringValue);
+                    token = handleNameToken();
+                    break;
                 case IN:
                     token = handleInToken();
                     break;
@@ -814,8 +819,20 @@ class Parser {
 
     String getDomain() {
         RRCode token = getNextToken();
+        if (RRCode.HEX == token) {
+            // A name like "beef" that is also a hex number.
+            return relativeName(stringValue);
+        }
         ensureToken(token, RRCode.DN, "domain");
         return stringValue;
+    }
+
+    /**
+     * A name without a final dot is relative to the origin, as the PQDN
+     * pattern makes them: "www" in example.com is www.example.com.
+     */
+    private String relativeName(final String name) {
+        return name + "." + origin;
     }
 
     String getHex() {

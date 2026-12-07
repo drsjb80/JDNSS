@@ -2,6 +2,7 @@ package edu.msudenver.cs.jdnss;
 
 import org.apache.logging.log4j.Logger;
 
+import java.io.UnsupportedEncodingException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -18,7 +19,9 @@ import java.util.Set;
  * Zones kept in a database reached over JDBC, in two tables shaped like
  * PowerDNS's: domains (id, name) and records (domain_id, name, type,
  * content, ttl, prio).  Names are stored in lower case with no trailing
- * dot.  Any database with a JDBC driver on the classpath will do; drivers
+ * dot.  Content is the record's data as a zone file writes it
+ * ("10 mail.example.com", "\"v=spf1 -all\""), and is read by the zone
+ * file parser; an MX or SRV priority may be in prio instead.  Any database with a JDBC driver on the classpath will do; drivers
  * register themselves, so only the URL is needed.
  *
  * Each lookup opens its own connection, so one ZoneDatabase is safe to
@@ -31,10 +34,15 @@ import java.util.Set;
 record ZoneDatabase(String url, String user, Secret password) {
     private static final Logger logger = JDNSS.logger;
 
-    // The types whose content this class can turn into records; a
-    // question about any other type gets no records without a query.
+    // Every type a zone file can hold, bar DNSSEC's own: zones in a
+    // database aren't signed.  A question about any other type gets no
+    // records without a query.
     private static final Set<RRCode> READABLE_TYPES = EnumSet.of(
-            RRCode.SOA, RRCode.NS, RRCode.A, RRCode.AAAA, RRCode.MX, RRCode.CNAME, RRCode.PTR);
+            RRCode.SOA, RRCode.NS, RRCode.A, RRCode.AAAA, RRCode.MX, RRCode.CNAME, RRCode.PTR,
+            RRCode.TXT, RRCode.HINFO, RRCode.SRV, RRCode.CAA, RRCode.TLSA, RRCode.DS);
+
+    // The types whose priority PowerDNS keeps in the prio column.
+    private static final Set<RRCode> PRIORITY_TYPES = EnumSet.of(RRCode.MX, RRCode.SRV);
 
     /** Connects once, so a wrong URL or password stops the server at startup. */
     void checkConnection() {
@@ -90,7 +98,7 @@ record ZoneDatabase(String url, String user, Secret password) {
 
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    records.add(recordFrom(type, rows));
+                    records.addAll(recordsFrom(type, rows));
                 }
             }
             return records;
@@ -110,33 +118,51 @@ record ZoneDatabase(String url, String user, Secret password) {
         return lower.endsWith(".") ? lower.substring(0, lower.length() - 1) : lower;
     }
 
-    private static RR recordFrom(final RRCode type, final ResultSet row) throws SQLException {
+    /**
+     * The record a row holds, read by the zone file parser from the line
+     * a zone file would have: "www.example.com. 3600 IN A 192.0.2.1".  A
+     * row that can't be read whole is logged and skipped, so the rest of
+     * the name's records are still served.
+     */
+    private static List<RR> recordsFrom(final RRCode type, final ResultSet row)
+            throws SQLException {
         final String name = row.getString("name");
         final String content = row.getString("content");
-        // A NULL TTL reads as 0, which is a real TTL; mark it as missing,
-        // so the SOA's minimum is sent instead.
-        final int ttlColumn = row.getInt("ttl");
-        final int ttl = row.wasNull() ? RR.NO_TTL : ttlColumn;
+        final int ttl = row.getInt("ttl");
+        final boolean noTtl = row.wasNull();
+        final int priority = row.getInt("prio");
+        final boolean noPriority = row.wasNull();
 
-        return switch (type) {
-            case SOA -> soaFrom(name, content, ttl);
-            case NS -> new NSRR(name, ttl, content);
-            case A -> new ARR(name, ttl, content);
-            case AAAA -> new AAAARR(name, ttl, content);
-            case MX -> new MXRR(name, ttl, content, row.getInt("prio"));
-            case CNAME -> new CNAMERR(name, ttl, content);
-            case PTR -> new PTRRR(name, ttl, content);
-            default -> throw new IllegalArgumentException("can't read " + type + " records");
-        };
-    }
+        // A row is one record: a line break would start another.
+        if (content == null || content.contains("\n") || content.contains("\r")) {
+            logger.warn("Skipping the {} record for {}: its content isn't one line", type, name);
+            return List.of();
+        }
 
-    // An SOA's content: primary server, contact, serial, refresh, retry,
-    // expire and minimum, separated by spaces.
-    private static SOARR soaFrom(final String name, final String content, final int ttl) {
-        final String[] fields = content.trim().split("\\s+");
-        return new SOARR(name, fields[0], fields[1],
-                Integer.parseInt(fields[2]), Integer.parseInt(fields[3]),
-                Integer.parseInt(fields[4]), Integer.parseInt(fields[5]),
-                Integer.parseInt(fields[6]), ttl);
+        final StringBuilder line = new StringBuilder(name).append(". ");
+        // With no TTL the parser marks the record so the SOA's minimum is sent.
+        if (!noTtl) {
+            line.append(ttl).append(' ');
+        }
+        line.append("IN ").append(type.name()).append(' ');
+        if (PRIORITY_TYPES.contains(type) && !noPriority) {
+            line.append(priority).append(' ');
+        }
+        line.append(content);
+
+        // The root as origin, so names in the content need no trailing dot.
+        final BindZone parsed = new BindZone("");
+        try {
+            final Parser parser = Parser.forOneRecord(line.toString(), parsed);
+            parser.RRs();
+            final List<RR> records = parsed.get(type, name);
+            if (parser.failed() || records.isEmpty()) {
+                logger.warn("Skipping the {} record for {} that couldn't be read: {}", type, name, content);
+                return List.of();
+            }
+            return records;
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException("UTF-8 is always supported", e);
+        }
     }
 }

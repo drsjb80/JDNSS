@@ -81,6 +81,72 @@ public class ZoneDatabaseTest {
         Assert.assertEquals(RR.NO_TTL, records.get(0).ttl());
     }
 
+    // Content is read as a zone file's data, so every type a zone file can
+    // hold (bar DNSSEC's own) can be in a database too.
+
+    @Test
+    public void readsATxtRecordsQuotedStrings() {
+        Assert.assertEquals(List.of(new TXTRR("example.com", 3600, List.of("v=spf1 -all", "second string"))),
+                zoneFor("example.com").get(RRCode.TXT, "example.com"));
+    }
+
+    @Test
+    public void readsAnHinfoRecord() {
+        Assert.assertEquals(List.of(new HINFORR("www.example.com", 3600, "PC", "Linux")),
+                zoneFor("www.example.com").get(RRCode.HINFO, "www.example.com"));
+    }
+
+    @Test
+    public void readsAnSrvRecordsPriorityFromThePrioColumn() {
+        Assert.assertEquals(List.of(new SRVRR("_sip._udp.example.com", 3600, 10, 5, 5060, "sip.example.com")),
+                zoneFor("_sip._udp.example.com").get(RRCode.SRV, "_sip._udp.example.com"));
+    }
+
+    @Test
+    public void readsAnMxRecordsPreferenceFromItsContent() {
+        Assert.assertEquals(List.of(new MXRR("backup.example.com", 3600, "mail.example.com", 20)),
+                zoneFor("backup.example.com").get(RRCode.MX, "backup.example.com"));
+    }
+
+    @Test
+    public void readsCaaTlsaAndDsRecords() {
+        DBZone zone = zoneFor("example.com");
+        Assert.assertEquals(List.of(new CAARR("example.com", 3600, 0, "issue", "letsencrypt.org")),
+                zone.get(RRCode.CAA, "example.com"));
+        Assert.assertEquals(1, zone.get(RRCode.TLSA, "_443._tcp.www.example.com").size());
+        Assert.assertEquals(1, zone.get(RRCode.DS, "child.example.com").size());
+    }
+
+    @Test
+    public void readsAPtrRecordInAReverseZone() {
+        DBZone zone = zoneFor("1.2.0.192.in-addr.arpa");
+        Assert.assertEquals("2.0.192.in-addr.arpa", zone.getName());
+        Assert.assertEquals(List.of(new PTRRR("1.2.0.192.in-addr.arpa", 3600, "www.example.com")),
+                zone.get(RRCode.PTR, "1.2.0.192.in-addr.arpa"));
+    }
+
+    @Test
+    public void skipsARowThatCannotBeReadAndKeepsTheRest() {
+        Assert.assertEquals(List.of(new MXRR("bad.example.com", 3600, "mail.example.com", 30)),
+                zoneFor("bad.example.com").get(RRCode.MX, "bad.example.com"));
+    }
+
+    @Test
+    public void skipsARowWithADirective() {
+        Assert.assertTrue(zoneFor("evil.example.com").get(RRCode.A, "evil.example.com").isEmpty());
+    }
+
+    @Test
+    public void skipsARowOfMoreThanOneLine() {
+        Assert.assertTrue(zoneFor("twolines.example.com").get(RRCode.A, "twolines.example.com").isEmpty());
+    }
+
+    @Test
+    public void readsNoDnssecRecordsFromADatabase() {
+        // Zones in a database aren't signed; these types aren't even asked for.
+        Assert.assertTrue(zoneFor("example.com").get(RRCode.RRSIG, "example.com").isEmpty());
+    }
+
     @Test
     public void aDatabaseThatCannotBeReachedIsAnError() {
         // No driver handles this URL, so no connection can be made.

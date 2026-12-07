@@ -6,6 +6,7 @@ import org.apache.logging.log4j.message.ObjectMessage;
 import java.io.*;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -92,6 +93,12 @@ class Parser {
     private final Logger logger = JDNSS.logger;
     private boolean inBase64;
     private File includeDirectory;
+    // False for forOneRecord: text from outside the zone files may not
+    // run directives, since $INCLUDE reads a file.
+    private final boolean directivesAllowed;
+    // Something couldn't be read; failures are logged and skipped, so a
+    // caller reading one record checks this to drop the whole line.
+    private boolean failed;
 
     /**
      * The main parsing routine.
@@ -104,8 +111,27 @@ class Parser {
 
     Parser(final InputStream in, final BindZone zone, final File includeDirectory)
             throws UnsupportedEncodingException {
+        this(in, zone, includeDirectory, true);
+    }
+
+    /**
+     * A parser for one record written as a line of a zone file, such as a
+     * zone database row: "www.example.com. 3600 IN A 192.0.2.1".  Every
+     * directive ($INCLUDE, $ORIGIN, $TTL) is refused, so the text can't make
+     * JDNSS read a file.  The zone should have the root ("") as its name, so
+     * that names in the data need no trailing dot.
+     */
+    static Parser forOneRecord(final String line, final BindZone zone)
+            throws UnsupportedEncodingException {
+        return new Parser(new ByteArrayInputStream(line.getBytes(StandardCharsets.UTF_8)),
+                zone, null, false);
+    }
+
+    private Parser(final InputStream in, final BindZone zone, final File includeDirectory,
+                   final boolean directivesAllowed) throws UnsupportedEncodingException {
         this.zone = zone;
         this.includeDirectory = includeDirectory;
+        this.directivesAllowed = directivesAllowed;
         this.context = new ParsingContext(zone.getName(), zone);
 
         /*
@@ -305,7 +331,7 @@ class Parser {
 
     private RRCode matchPqdnToken(final String tokenText) {
         if (!inBase64 && PQDN_PATTERN.matcher(tokenText).matches()) {
-            stringValue = tokenText + "." + origin;
+            stringValue = relativeName(tokenText);
             logger.trace(stringValue);
             logger.traceExit("PQDN");
             return RRCode.DN;
@@ -563,6 +589,7 @@ class Parser {
                 SOATTL = context.getSOATTL();
                 SOAMinimumTTL = context.getSOAMinimumTTL();
             } catch (Exception e) {
+                failed = true;
                 logger.warn("Failed to parse " + t + " at line " + st.lineno(), e);
             }
         } else {
@@ -595,6 +622,12 @@ class Parser {
     }
 
     private boolean handleDirectiveToken(final RRCode token) throws UnsupportedEncodingException {
+        final boolean isDirective = RRCode.INCLUDE == token || RRCode.ORIGIN == token
+                || RRCode.TTL == token;
+        if (isDirective && !directivesAllowed) {
+            throw parseFailure("Refusing " + token + " in a single record at line " + st.lineno());
+        }
+
         switch (token) {
             case INCLUDE:
                 doInclude();
@@ -712,7 +745,7 @@ class Parser {
         // ptr ttl in
         // ptr in ttl
         if (firstRecord && isReverseLookupOrigin()) {
-            currentName = "" + temp + "." + origin;
+            currentName = relativeName(String.valueOf(temp));
             logger.trace(currentName);
 
             if (nextToken == RRCode.INT) {
@@ -733,7 +766,7 @@ class Parser {
             return new RecordProgress(nextToken, true);
         }
 
-        currentName = "" + temp + "." + origin;
+        currentName = relativeName(String.valueOf(temp));
         return new RecordProgress(nextToken, false);
     }
 
@@ -749,9 +782,21 @@ class Parser {
                 t = parseTokenAndGetNext(t);
             }
         } catch (IllegalArgumentException IAE) {
+            failed = true;
+            if (!directivesAllowed) {
+                // forOneRecord's caller reports the line it couldn't read,
+                // once and saying which; a zone file's failure is louder.
+                logger.debug(IAE.getMessage());
+                return;
+            }
             logger.catching(IAE);
             logger.fatal("Skipping: " + zone.getName());
         }
+    }
+
+    /** Whether anything in the text couldn't be read, though the rest was. */
+    boolean failed() {
+        return failed;
     }
 
     private RRCode parseTokenAndGetNext(final RRCode token)
@@ -935,9 +980,13 @@ class Parser {
 
     /**
      * A name without a final dot is relative to the origin, as the PQDN
-     * pattern makes them: "www" in example.com is www.example.com.
+     * pattern makes them: "www" in example.com is www.example.com.  In
+     * the root zone ("") the name is already whole.
      */
     private String relativeName(final String name) {
+        if (origin.isEmpty()) {
+            return name;
+        }
         return name + "." + origin;
     }
 

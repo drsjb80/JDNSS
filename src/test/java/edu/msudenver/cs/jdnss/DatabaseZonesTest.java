@@ -64,6 +64,14 @@ public class DatabaseZonesTest {
     }
 
     @Test
+    public void answersTxtAndSrvQuestionsFromTheDatabase() throws Exception {
+        final int typeTxt = 16;
+        final int typeSrv = 33;
+        Assert.assertEquals(1, ServedZones.ask("example.com", typeTxt).answers().size());
+        Assert.assertEquals(1, ServedZones.ask("_sip._udp.example.com", typeSrv).answers().size());
+    }
+
+    @Test
     public void aZoneFileIsUsedBeforeTheDatabase() throws Exception {
         served.add("example.com", """
                 $TTL 3600

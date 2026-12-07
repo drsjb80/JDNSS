@@ -1,7 +1,12 @@
 package edu.msudenver.cs.jdnss;
 
+import lombok.EqualsAndHashCode;
+
 import java.nio.charset.StandardCharsets;
 
+// Equal when their data is too, so a zone keeps every record of a set
+// but never one twice (RFC 2181 section 5).
+@EqualsAndHashCode(callSuper = true)
 final class CAARR extends RR {
     private final int flags;
     private final String tag;

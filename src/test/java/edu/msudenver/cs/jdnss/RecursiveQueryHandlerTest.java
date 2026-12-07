@@ -449,7 +449,10 @@ public class RecursiveQueryHandlerTest {
         };
         RecursiveQueryHandler oneAtATime = new RecursiveQueryHandler(LOOPBACK_ONLY, blowsUpOnce, 1);
 
-        Assert.assertEquals(SERVFAIL, parse(oneAtATime.handle(simpleQuery(), ALLOWED, true)).rcode());
+        try (CapturedLog log = CapturedLog.start()) {
+            Assert.assertEquals(SERVFAIL, parse(oneAtATime.handle(simpleQuery(), ALLOWED, true)).rcode());
+            Assert.assertTrue(log.hasError("Unexpected error resolving"));
+        }
         Assert.assertEquals(NOERROR, parse(oneAtATime.handle(simpleQuery(), ALLOWED, true)).rcode());
     }
 

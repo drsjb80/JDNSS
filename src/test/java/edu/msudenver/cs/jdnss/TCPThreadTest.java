@@ -133,7 +133,10 @@ public class TCPThreadTest {
             throw new IllegalStateException("a bug");
         };
 
-        new TCPThread(socket, broken).run();
+        try (CapturedLog log = CapturedLog.start()) {
+            new TCPThread(socket, broken).run();
+            Assert.assertTrue(log.hasError("Failed to answer a query"));
+        }
 
         byte[] written = out.toByteArray();
         Assert.assertTrue("a length-prefixed reply was written", written.length > 2);
@@ -145,10 +148,13 @@ public class TCPThreadTest {
     @Test
     public void runClosesTheSocketEvenWhenReadingFails() throws Exception {
         Socket socket = mock(Socket.class);
-        when(socket.getInputStream()).thenThrow(new IOException("boom"));
+        IOException failure = new IOException("boom");
+        when(socket.getInputStream()).thenThrow(failure);
 
-        TCPThread tt = new TCPThread(socket);
-        tt.run();
+        try (CapturedLog log = CapturedLog.start()) {
+            new TCPThread(socket).run();
+            Assert.assertTrue(log.hasErrorCausedBy(failure));
+        }
 
         // Previously the socket leaked on any IOException.
         verify(socket).close();

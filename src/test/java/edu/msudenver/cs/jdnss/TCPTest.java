@@ -70,10 +70,14 @@ public class TCPTest {
         TestSettings.use(args -> args.once = false);
 
         ServerSocket serverSocket = mock(ServerSocket.class);
-        when(serverSocket.accept()).thenThrow(new IOException("accept-failed"));
+        IOException failure = new IOException("accept-failed");
+        when(serverSocket.accept()).thenThrow(failure);
 
         TestTCP tcp = new TestTCP(serverSocket);
-        tcp.run();
+        try (CapturedLog log = CapturedLog.start()) {
+            tcp.run();
+            Assert.assertTrue(log.hasErrorCausedBy(failure));
+        }
 
         Assert.assertEquals(0, tcp.submittedTasks);
         Assert.assertFalse(tcp.exited);

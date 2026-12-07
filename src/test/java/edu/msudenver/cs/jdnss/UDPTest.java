@@ -133,7 +133,10 @@ public class UDPTest {
 
         TestUDP udp = new TestUDP(new byte[] {5, 6, 7}, true);
 
-        Assert.assertThrows(ExitCalled.class, udp::run);
+        try (CapturedLog log = CapturedLog.start()) {
+            Assert.assertThrows(ExitCalled.class, udp::run);
+            Assert.assertTrue("the failed receive is logged", log.hasError(""));
+        }
         Assert.assertTrue(udp.receiveCalls >= 2);
         Assert.assertEquals(1, udp.submittedTasks);
         Assert.assertTrue(udp.exited);
@@ -163,9 +166,13 @@ public class UDPTest {
     @Test(timeout = 5000)
     public void waitForCompletionDoesNotThrowWhenTaskFailed() {
         CompletableFuture<Void> future = new CompletableFuture<>();
-        future.completeExceptionally(new IllegalStateException("task failed"));
+        IllegalStateException failure = new IllegalStateException("task failed");
+        future.completeExceptionally(failure);
 
-        new UDP().waitForCompletion(future);
+        try (CapturedLog log = CapturedLog.start()) {
+            new UDP().waitForCompletion(future);
+            Assert.assertTrue(log.hasErrorCausedBy(failure));
+        }
     }
 
     // timeout only turns a hang into a failure; the code under test has none

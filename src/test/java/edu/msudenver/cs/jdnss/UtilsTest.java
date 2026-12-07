@@ -487,7 +487,10 @@ public class UtilsTest
             }
         };
 
-        Assert.assertNull(SocketDebugFormatter.toString(socket));
+        try (CapturedLog log = CapturedLog.start()) {
+            Assert.assertNull(SocketDebugFormatter.toString(socket));
+            Assert.assertTrue(log.hasError(""));
+        }
         socket.close();
     }
 

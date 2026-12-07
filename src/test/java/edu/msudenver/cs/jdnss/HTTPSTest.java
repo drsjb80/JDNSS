@@ -528,10 +528,10 @@ public class HTTPSTest {
     public void serverCookieDoesNotDependOnTheClientsSourcePort() throws Exception {
         // Each new HTTPS connection comes from a new ephemeral port; the
         // cookie must identify the client, not the connection.
-        byte[][] serverCookies = new byte[2][];
+        String[] serverCookies = new String[2];
         int[] calls = {0};
         QueryHandler recorder = (query, client, udp) -> {
-            serverCookies[calls[0]++] = query.getOptrr().getServerCookie();
+            serverCookies[calls[0]++] = query.getOptrr().serverCookie();
             return new byte[] {0};
         };
         HttpHandler handler = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false, recorder)
@@ -547,7 +547,7 @@ public class HTTPSTest {
 
         Assert.assertEquals(2, calls[0]);
         Assert.assertNotNull(serverCookies[0]);
-        Assert.assertArrayEquals(serverCookies[0], serverCookies[1]);
+        Assert.assertEquals(serverCookies[0], serverCookies[1]);
     }
 
     private static byte[] buildQueryPacketWithCookie() {

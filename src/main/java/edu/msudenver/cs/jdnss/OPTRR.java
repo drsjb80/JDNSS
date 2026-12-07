@@ -1,12 +1,25 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.Getter;
 import org.apache.logging.log4j.Logger;
 
 import java.io.UnsupportedEncodingException;
-import java.util.Arrays;
+import java.util.HexFormat;
 
-class OPTRR {
+/**
+ * The OPT pseudo-record of a request (EDNS, RFC 6891): what the client
+ * can take and asked for.  Made by parse(); withServerCookie() makes the
+ * copy our reply sends back.
+ *
+ * @param payloadSize the largest UDP message the client can take
+ * @param version the EDNS version asked for; we speak only 0
+ * @param dnssecOk the DO bit (RFC 3225): send DNSSEC records too
+ * @param hasCookie whether a COOKIE option (RFC 7873) was sent
+ * @param cookieLength that option's length, checked by hasFormErr()
+ * @param clientCookie the client's 8-byte cookie, in hex; null for none
+ * @param serverCookie a server cookie, in hex; null for none
+ */
+record OPTRR(int payloadSize, int version, boolean dnssecOk, boolean hasCookie,
+             int cookieLength, String clientCookie, String serverCookie) {
     private final static Logger logger = JDNSS.logger;
 
     private static final int ROOT_LABEL = 0x00;
@@ -16,20 +29,8 @@ class OPTRR {
     // The largest UDP message we accept, as our OPT record tells clients.
     static final int OUR_UDP_PAYLOAD = 1232; // DNS Flag Day 2020
     private static final int DO_BIT = 0x8000;
-
-    @Getter private boolean DNSSEC;
-    @Getter private boolean cookie;
-    @Getter private int payloadSize;
-    private int type;
-    @Getter private int rdLength;
-    private byte extendedrcode; // extended RCODE of 0 indicates use of a regular RCODE
-    private byte version;
-    private int flags;
-    private int optionCode;
-    private int optionLength;
-    private int cookieLength; // the COOKIE option's own length, whatever options follow it
-    @Getter private byte[] clientCookie;
-    @Getter private byte[] serverCookie;
+    // The fixed part after the root name: type, size, rcode, version, flags, length.
+    private static final int FIXED_LENGTH = 10;
 
     /*
     If a query message with more than one
@@ -37,92 +38,73 @@ class OPTRR {
 
    If an OPT record is present in a received request, compliant
    responders MUST include an OPT record in their respective responses.
-
-
-        constructs a new OPTRR from a query
      */
-    OPTRR(byte[] bytes) {
-        logger.traceEntry();
-        assert bytes[0] == ROOT_LABEL;
-
-        int location = 1;
-
-        location = parseHeader(bytes, location);
-        parseOptions(bytes, location);
-    }
 
     /**
-     * @throws IllegalArgumentException if an option runs past the end of
-     *         the OPT record (the caller answers FORMERR)
+     * Reads an OPT record from a request, starting at its root name.
+     *
+     * @throws IllegalArgumentException if the record or an option runs
+     *         past its end (the caller answers FORMERR)
      */
-    private void parseOptions(final byte[] bytes, int location) {
-        int total_length = location + rdLength;
-        if (total_length > bytes.length) {
-            throw new IllegalArgumentException("OPT RDATA runs past the record");
-        }
-        while (location < total_length) {
-            location = parseOption(bytes, location, total_length);
-        }
-    }
-
-    private int parseOption(final byte[] bytes, int location, final int end) {
-        if (location + 4 > end) {
-            throw new IllegalArgumentException("EDNS option header runs past the OPT record");
-        }
-        optionCode = Utils.addThem(bytes[location++], bytes[location++]);
-        logger.trace(optionCode);
-
-        optionLength = Utils.addThem(bytes[location++], bytes[location++]);
-        logger.trace(optionLength);
-        if (location + optionLength > end) {
-            throw new IllegalArgumentException("EDNS option " + optionCode
-                    + " runs past the OPT record");
+    static OPTRR parse(final byte[] bytes) {
+        logger.traceEntry();
+        assert bytes[0] == ROOT_LABEL;
+        if (bytes.length < 1 + FIXED_LENGTH) {
+            throw new IllegalArgumentException("OPT record is too short");
         }
 
-        // https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-11
-
-        switch (optionCode) {
-            case COOKIE_OPTION_CODE:
-                return parseCookieOption(bytes, location);
-            default:
-                return location + optionLength;
-        }
-    }
-
-    private int parseCookieOption(final byte[] bytes, int location) {
-        cookie = true;
-        cookieLength = optionLength;
-        final int optionEnd = location + optionLength;
-        clientCookie = Arrays.copyOfRange(bytes, location, location + CLIENT_COOKIE_LENGTH);
-        location += CLIENT_COOKIE_LENGTH;
-
-        if (optionLength > CLIENT_COOKIE_LENGTH) { // server cookie returned
-            serverCookie = Arrays.copyOfRange(bytes, location, optionEnd);
-        }
-
-        return optionEnd;
-    }
-
-    private int parseHeader(byte[] bytes, int location) {
-        type = Utils.addThem(bytes[location++], bytes[location++]);
+        int location = 1;
+        final int type = Utils.addThem(bytes[location++], bytes[location++]);
         assert type == OPT_TYPE_CODE;
 
-        payloadSize = Utils.addThem(bytes[location++], bytes[location++]);
-        logger.trace(payloadSize);
+        final int payloadSize = Utils.addThem(bytes[location++], bytes[location++]);
+        location++; // the extended RCODE, which has no meaning in a request
+        final int version = bytes[location++]; // checked by isBadVersion: it comes from the network
+        final int flags = Utils.addThem(bytes[location++], bytes[location++]);
+        final boolean dnssecOk = (flags & DO_BIT) != 0; // RFC 3225
+        final int rdLength = Utils.addThem(bytes[location++], bytes[location++]);
 
-        extendedrcode = bytes[location++];
-        logger.trace(extendedrcode);
+        final int end = location + rdLength;
+        if (end > bytes.length) {
+            throw new IllegalArgumentException("OPT RDATA runs past the record");
+        }
 
-        version = bytes[location++]; // checked by isBadVersion, not asserted: it comes from the network
+        // Each option is a code, a length and that many bytes.  Only COOKIE
+        // is read; others are ignored, as RFC 6891 section 6.1.2 says.
+        // https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-11
+        boolean hasCookie = false;
+        int cookieLength = 0;
+        String clientCookie = null;
+        String serverCookie = null;
+        while (location < end) {
+            if (location + 4 > end) {
+                throw new IllegalArgumentException("EDNS option header runs past the OPT record");
+            }
+            final int optionCode = Utils.addThem(bytes[location++], bytes[location++]);
+            final int optionLength = Utils.addThem(bytes[location++], bytes[location++]);
+            if (location + optionLength > end) {
+                throw new IllegalArgumentException("EDNS option " + optionCode
+                        + " runs past the OPT record");
+            }
 
-        flags = Utils.addThem(bytes[location++], bytes[location++]);
+            if (COOKIE_OPTION_CODE == optionCode) {
+                hasCookie = true;
+                cookieLength = optionLength;
+                final int clientEnd = location + Math.min(optionLength, CLIENT_COOKIE_LENGTH);
+                clientCookie = hex(bytes, location, clientEnd);
+                if (optionLength > CLIENT_COOKIE_LENGTH) { // a server cookie came back
+                    serverCookie = hex(bytes, clientEnd, location + optionLength);
+                }
+            }
+            location += optionLength;
+        }
 
-        DNSSEC = flags >> 15 == 1; // DNSSEC OK bit as defined by [RFC3225].
-        logger.trace(DNSSEC);
+        return new OPTRR(payloadSize, version, dnssecOk, hasCookie, cookieLength,
+                clientCookie, serverCookie);
+    }
 
-        rdLength = Utils.addThem(bytes[location++], bytes[location++]);
-        logger.trace(rdLength);
-        return location;
+    private static String hex(final byte[] bytes, final int from, final int to) {
+        return HexFormat.of().formatHex(bytes, from, to);
     }
 
     /*
@@ -135,7 +117,7 @@ class OPTRR {
       COOKIE option (40 bytes), then FORMERR is generated.
     */
     boolean hasFormErr(){
-        if (isCookie()) {
+        if (hasCookie) {
             return cookieLength < 8
                     || (cookieLength > 8 && cookieLength < 16)
                     || cookieLength > 40;
@@ -169,10 +151,11 @@ class OPTRR {
     byte[] getBytes(final boolean reportBadVersion) {
         byte[] options = new byte[0];
         // A malformed cookie is the error being reported: not sent back.
-        if (isCookie() && serverCookie != null && !hasFormErr()) {
+        if (hasCookie && serverCookie != null && !hasFormErr()) {
+            final byte[] cookies = HexFormat.of().parseHex(clientCookie + serverCookie);
             options = Utils.combine(Utils.getTwoBytes(COOKIE_OPTION_CODE, 2),
-                    Utils.getTwoBytes(clientCookie.length + serverCookie.length, 2));
-            options = Utils.combine(options, Utils.combine(clientCookie, serverCookie));
+                    Utils.getTwoBytes(cookies.length, 2));
+            options = Utils.combine(options, cookies);
         }
 
         byte[] a = {(byte) ROOT_LABEL};
@@ -180,28 +163,29 @@ class OPTRR {
         a = Utils.combine(a, Utils.getTwoBytes(OUR_UDP_PAYLOAD, 2));
         a = Utils.combine(a, (byte) (reportBadVersion && isBadVersion() ? 1 : 0)); // extended RCODE
         a = Utils.combine(a, (byte) 0); // EDNS version
-        a = Utils.combine(a, Utils.getTwoBytes(DNSSEC ? DO_BIT : 0, 2));
+        a = Utils.combine(a, Utils.getTwoBytes(dnssecOk ? DO_BIT : 0, 2));
         a = Utils.combine(a, Utils.getTwoBytes(options.length, 2));
         return Utils.combine(a, options);
     }
 
-    /*
-     Modifies an OPTRR by creating a new server cookie
-     from a valid client cookie
-     adds this serverCookie to this OPTRR
-
-     RFC 7873 section 5.2.3: a server that does not require cookies treats
-     a wrong server cookie (say, one from before a restart) as if only the
-     client cookie had been sent: answer normally and hand out a fresh
-     cookie.  Reporting an error here would break every such client.
+    /**
+     * This record with our server cookie for the client's cookie, made
+     * from it and the client's address, for the reply to send back.
+     *
+     * RFC 7873 section 5.2.3: a server that does not require cookies treats
+     * a wrong server cookie (say, one from before a restart) as if only the
+     * client cookie had been sent: answer normally and hand out a fresh
+     * cookie.  Reporting an error here would break every such client.
      */
-    void createServerCookie(String clientIPaddress) throws UnsupportedEncodingException {
-        ServerCookie sCookie = new ServerCookie(clientCookie, clientIPaddress);
+    OPTRR withServerCookie(final String clientIPaddress) throws UnsupportedEncodingException {
+        final ServerCookie ours = new ServerCookie(HexFormat.of().parseHex(clientCookie),
+                clientIPaddress);
+        final String ourCookie = HexFormat.of().formatHex(ours.getBytes());
 
-        if (serverCookie != null && !Arrays.equals(sCookie.getBytes(), serverCookie)) {
+        if (serverCookie != null && !serverCookie.equals(ourCookie)) {
             logger.debug("Replacing a server cookie we did not issue for {}", clientIPaddress);
         }
-
-        this.serverCookie = sCookie.getBytes();
+        return new OPTRR(payloadSize, version, dnssecOk, hasCookie, cookieLength,
+                clientCookie, ourCookie);
     }
 }

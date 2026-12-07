@@ -135,6 +135,6 @@ final class RecursiveQueryHandler implements QueryHandler {
     }
 
     private static boolean isDnssecOk(final Query query) {
-        return query.getOptrr() != null && query.getOptrr().isDNSSEC();
+        return query.getOptrr() != null && query.getOptrr().dnssecOk();
     }
 }

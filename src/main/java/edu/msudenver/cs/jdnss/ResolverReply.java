@@ -3,6 +3,7 @@ package edu.msudenver.cs.jdnss;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -133,7 +134,7 @@ final class ResolverReply {
         DnsMessage.writeU16(out, EDNS_UDP_LIMIT);       // our UDP payload size
         out.write((rcode >> 4) & 0xff);                 // extended rcode
         out.write(0);                                   // EDNS version 0
-        DnsMessage.writeU16(out, clientOpt.isDNSSEC() ? DO_BIT : 0);
+        DnsMessage.writeU16(out, clientOpt.dnssecOk() ? DO_BIT : 0);
         DnsMessage.writeU16(out, options.length);
         write(out, options);
         return out.toByteArray();
@@ -146,11 +147,11 @@ final class ResolverReply {
      * reply malformed too.
      */
     private static byte[] cookieOption(final OPTRR clientOpt) {
-        if (!clientOpt.isCookie() || clientOpt.hasFormErr() || clientOpt.getServerCookie() == null) {
+        if (!clientOpt.hasCookie() || clientOpt.hasFormErr() || clientOpt.serverCookie() == null) {
             return new byte[0];
         }
-        byte[] client = clientOpt.getClientCookie();
-        byte[] server = clientOpt.getServerCookie();
+        byte[] client = HexFormat.of().parseHex(clientOpt.clientCookie());
+        byte[] server = HexFormat.of().parseHex(clientOpt.serverCookie());
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         DnsMessage.writeU16(out, COOKIE_OPTION);
@@ -170,7 +171,7 @@ final class ResolverReply {
         if (clientOpt == null) {
             return CLASSIC_UDP_LIMIT;
         }
-        int offered = clientOpt.getPayloadSize();
+        int offered = clientOpt.payloadSize();
         return Math.max(CLASSIC_UDP_LIMIT, Math.min(offered, EDNS_UDP_LIMIT));
     }
 

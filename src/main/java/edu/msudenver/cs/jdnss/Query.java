@@ -8,44 +8,36 @@ import java.io.UnsupportedEncodingException;
 import java.util.List;
 import java.util.Map;
 
-@ToString
-class Queries {
-    @Getter private final String name;
-    /** The question's type, or null if JDNSS does not recognize it (see isKnownType). */
-    @Getter private final RRCode type;
-    /** The type number as sent, kept even when it is not recognized. */
-    @Getter private final int typeCode;
-    @Getter private final int qclass;
-    @Getter private final boolean QU;
-
-    Queries(final String name, final RRCode type, final int qclass, final boolean QU) {
-        this(name, type.getCode(), qclass, QU);
+/**
+ * One question: a name, a type and a class.
+ *
+ * @param typeCode the type number as sent, kept even when it is not
+ *                 recognized (see type())
+ * @param unicastResponse mDNS's "QU" bit, the top bit of the class
+ */
+record Question(String name, int typeCode, int qclass, boolean unicastResponse) {
+    Question(final String name, final RRCode type, final int qclass,
+             final boolean unicastResponse) {
+        this(name, type.getCode(), qclass, unicastResponse);
     }
 
     /**
-     * Clients may ask for any type, including ones newer than this server
-     * (such as HTTPS, 65).  An unrecognized type is kept as a number rather
-     * than rejected, so the query still gets an answer (RFC 3597).
+     * The question's type, or null if JDNSS does not recognize it.  Clients
+     * may ask for any type, including ones newer than this server (such as
+     * HTTPS, 65): an unrecognized type is kept as a number rather than
+     * rejected, so the query still gets an answer (RFC 3597).
      */
-    Queries(final String name, final int typeCode, final int qclass, final boolean QU) {
-        this.name = name;
-        this.typeCode = typeCode;
-        this.type = recognizedType(typeCode);
-        this.qclass = qclass;
-        this.QU = QU;
-    }
-
-    boolean isKnownType() {
-        return type != null;
-    }
-
-    private static RRCode recognizedType(final int typeCode) {
+    RRCode type() {
         for (RRCode rrCode : RRCode.values()) {
             if (rrCode.hasCode() && rrCode.getCode() == typeCode) {
                 return rrCode;
             }
         }
         return null;
+    }
+
+    boolean isKnownType() {
+        return type() != null;
     }
 }
 
@@ -62,7 +54,7 @@ final class Query {
 
     @Getter private final Header header;
     @Getter private final byte[] buffer;
-    @Getter private Queries[] queries = new Queries[0];
+    @Getter private Question[] queries = new Question[0];
     @Getter private OPTRR optrr;
 
     /**
@@ -124,7 +116,7 @@ final class Query {
         */
 
         int location = DNS_HEADER_LENGTH;
-        queries = new Queries[header.getNumQuestions()];
+        queries = new Question[header.getNumQuestions()];
 
         for (int i = 0; i < header.getNumQuestions(); i++) {
             location = parseQuestion(location, i);
@@ -160,7 +152,7 @@ final class Query {
         // and one AA bit, so it can't answer two, and it must not carry
         // more than one question, so none are echoed.
         if (header.getNumQuestions() > 1) {
-            queries = new Queries[0];
+            queries = new Question[0];
             header.markFormatError();
             return;
         }
@@ -176,7 +168,7 @@ final class Query {
     }
 
     private boolean isCookieOnly() {
-        return optrr != null && optrr.isCookie();
+        return optrr != null && optrr.hasCookie();
     }
 
     private int parseQuestion(final int location, final int questionIndex) {
@@ -188,7 +180,7 @@ final class Query {
         int qclass = Utils.addThem(buffer[currentLocation++], buffer[currentLocation++]);
         boolean QU = (qclass & UNICAST_RESPONSE_MASK) == UNICAST_RESPONSE_MASK;
 
-        queries[questionIndex] = new Queries(StringAndNumber.getKey(), qtype, qclass, QU);
+        queries[questionIndex] = new Question(StringAndNumber.getKey(), qtype, qclass, QU);
 
         return currentLocation;
     }
@@ -216,7 +208,7 @@ final class Query {
             }
 
             try {
-                this.optrr = new OPTRR(record.toBytes());
+                this.optrr = OPTRR.parse(record.toBytes());
             } catch (IllegalArgumentException e) {
                 logger.debug("Malformed OPT record: {}", e.getMessage());
                 header.markFormatError();
@@ -235,9 +227,9 @@ final class Query {
             return;
         }
 
-        if(optrr.isCookie()) {
+        if(optrr.hasCookie()) {
             try {
-                optrr.createServerCookie(clientIPaddress);
+                optrr = optrr.withServerCookie(clientIPaddress);
             } catch (UnsupportedEncodingException e) {
                 logger.error(e);
             }
@@ -246,10 +238,10 @@ final class Query {
 
     byte[] buildResponseQueries() {
         byte[] questions = new byte[0];
-        for(Queries query: this.getQueries()) {
-            questions = Utils.combine(questions, DnsNameCodec.convertString(query.getName()));
-            questions = Utils.combine(questions, Utils.getTwoBytes(query.getTypeCode(), 2));
-            questions = Utils.combine(questions, Utils.getTwoBytes(query.getQclass(), 2));
+        for(Question query: this.getQueries()) {
+            questions = Utils.combine(questions, DnsNameCodec.convertString(query.name()));
+            questions = Utils.combine(questions, Utils.getTwoBytes(query.typeCode(), 2));
+            questions = Utils.combine(questions, Utils.getTwoBytes(query.qclass(), 2));
         }
         return questions;
     }

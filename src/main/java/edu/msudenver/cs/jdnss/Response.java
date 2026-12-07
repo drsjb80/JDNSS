@@ -106,14 +106,14 @@ class Response {
     private static final int TYPE_IXFR = 251;
     private static final int TYPE_AXFR = 252;
 
-    private static boolean isZoneTransfer(final Queries question) {
-        final int type = question.getTypeCode();
+    private static boolean isZoneTransfer(final Question question) {
+        final int type = question.typeCode();
         return TYPE_AXFR == type || TYPE_IXFR == type;
     }
 
-    private void processQuery(final Queries q) {
-        final String name = q.getName();
-        final RRCode type = q.getType();
+    private void processQuery(final Question q) {
+        final String name = q.name();
+        final RRCode type = q.type();
 
         if (!prepareQueryContext(name)) {
             return;
@@ -125,13 +125,13 @@ class Response {
             return;
         }
 
-        if (TYPE_ANY == q.getTypeCode()) {
+        if (TYPE_ANY == q.typeCode()) {
             answerAny(name);
             return;
         }
 
         if (!q.isKnownType()) {
-            answerUnknownType(q.getTypeCode(), name);
+            answerUnknownType(q.typeCode(), name);
             return;
         }
 
@@ -257,13 +257,13 @@ class Response {
 
     private void applyOptRecordSettings() {
         if (optRecord != null) {
-            DNSSEC = optRecord.isDNSSEC();
+            DNSSEC = optRecord.dnssecOk();
             // RFC 6891 section 6.2.3: a size below 512 is treated as 512.
             // And no more than our own size, 1232 (DNS Flag Day 2020): a
             // bigger UDP reply is split into IP fragments, which firewalls
             // often drop and attackers can forge.  TCP has no such limit.
             maximumPayload = Math.min(OPTRR.OUR_UDP_PAYLOAD,
-                    Math.max(MINIMUM_UDP_PAYLOAD, optRecord.getPayloadSize()));
+                    Math.max(MINIMUM_UDP_PAYLOAD, optRecord.payloadSize()));
         }
     }
 

@@ -5,7 +5,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.UnsupportedEncodingException;
-import java.util.Arrays;
+import java.util.HexFormat;
 
 public class OPTRRTest {
     private final byte[] bytes = {(byte) 0x00, (byte) 0x00, (byte) 0x29, (byte) 0x10,
@@ -37,15 +37,15 @@ public class OPTRRTest {
 
     @Before
     public void setUp() {
-        this.optrr = new OPTRR(bytes);
+        this.optrr = OPTRR.parse(bytes);
         this.query = new Query(buffer);
         query.parseQueries("/0:0:0:0:0:");
     }
 
     @Test
     public void optrrTest() {
-        Assert.assertTrue(optrr.isDNSSEC());
-        Assert.assertTrue(Arrays.equals(optrr.getClientCookie(), cookie));
+        Assert.assertTrue(optrr.dnssecOk());
+        Assert.assertEquals(HexFormat.of().formatHex(cookie), optrr.clientCookie());
     }
 
 
@@ -58,11 +58,11 @@ public class OPTRRTest {
 
     @Test
     public void replyCarriesTheCookiesAndDoBitButOurOwnUdpSize() throws Exception {
-        optrr.createServerCookie("/192.0.2.1");
+        OPTRR reply = optrr.withServerCookie("/192.0.2.1");
         byte[] option = Utils.combine(new byte[] {0, 10, 0, 16},
-                Utils.combine(cookie, optrr.getServerCookie()));
+                Utils.combine(cookie, HexFormat.of().parseHex(reply.serverCookie())));
 
-        Assert.assertArrayEquals(replyOpt(0x8000, option), optrr.getBytes());
+        Assert.assertArrayEquals(replyOpt(0x8000, option), reply.getBytes());
     }
 
     @Test
@@ -72,7 +72,7 @@ public class OPTRRTest {
         byte[] request = {0, 0, 41, 0x10, 0, 0, 0, 0x00, 0x40, 0, 6,
                 0, 100, 0, 2, (byte) 0xab, (byte) 0xcd};
 
-        Assert.assertArrayEquals(replyOpt(0, new byte[0]), new OPTRR(request).getBytes());
+        Assert.assertArrayEquals(replyOpt(0, new byte[0]), OPTRR.parse(request).getBytes());
     }
 
     @Test
@@ -81,18 +81,17 @@ public class OPTRRTest {
         // its length is checked.
         byte[] request = Utils.combine(new byte[] {0, 0, 41, 0x10, 0, 0, 0, 0, 0, 0, 18,
                 0, 10, 0, 8}, Utils.combine(cookie, new byte[] {0, 100, 0, 2, 1, 2}));
-        OPTRR opt = new OPTRR(request);
+        OPTRR opt = OPTRR.parse(request);
 
-        Assert.assertTrue(opt.isCookie());
-        Assert.assertArrayEquals(cookie, opt.getClientCookie());
+        Assert.assertTrue(opt.hasCookie());
+        Assert.assertEquals(HexFormat.of().formatHex(cookie), opt.clientCookie());
         Assert.assertFalse(opt.hasFormErr());
     }
 
     @Test
     public void createServerCookieIsStableForTheSameClient() throws UnsupportedEncodingException {
-        byte[] first = query.getOptrr().getServerCookie();
-        query.getOptrr().createServerCookie("/0:0:0:0:0:");
-        Assert.assertArrayEquals(first, query.getOptrr().getServerCookie());
+        OPTRR first = query.getOptrr();
+        Assert.assertEquals(first, first.withServerCookie("/0:0:0:0:0:"));
     }
 
     @Test
@@ -102,10 +101,11 @@ public class OPTRRTest {
         OPTRR opt = query.getOptrr();
         String header = query.getHeader().toString();
 
-        opt.createServerCookie("/192.0.2.1");
+        OPTRR fresh = opt.withServerCookie("/192.0.2.1");
 
         Assert.assertEquals(header, query.getHeader().toString());
-        Assert.assertEquals(0, opt.getBytes()[5]); // extended RCODE
-        Assert.assertNotNull(opt.getServerCookie());
+        Assert.assertEquals(0, fresh.getBytes()[5]); // extended RCODE
+        Assert.assertNotNull(fresh.serverCookie());
+        Assert.assertNotEquals(opt.serverCookie(), fresh.serverCookie());
     }
 }

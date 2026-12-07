@@ -74,8 +74,8 @@ public class QueryTest
 
     @Test
     public void parseQueries() {
-        Assert.assertFalse(digQuery.getOptrr().isDNSSEC());
-        Assert.assertTrue(digQueryDNSSEC.getOptrr().isDNSSEC());
+        Assert.assertFalse(digQuery.getOptrr().dnssecOk());
+        Assert.assertTrue(digQueryDNSSEC.getOptrr().dnssecOk());
     }
 
     @Test
@@ -106,10 +106,10 @@ public class QueryTest
 
         unknown.parseQueries("");
 
-        Queries question = unknown.getQueries()[0];
+        Question question = unknown.getQueries()[0];
         Assert.assertFalse(question.isKnownType());
-        Assert.assertNull(question.getType());
-        Assert.assertEquals(65, question.getTypeCode());
+        Assert.assertNull(question.type());
+        Assert.assertEquals(65, question.typeCode());
         byte[] echoed = unknown.buildResponseQueries();
         Assert.assertEquals(65, echoed[echoed.length - 3]);
     }
@@ -122,24 +122,24 @@ public class QueryTest
         known.parseQueries("");
 
         Assert.assertTrue(known.getQueries()[0].isKnownType());
-        Assert.assertEquals(RRCode.AAAA, known.getQueries()[0].getType());
-        Assert.assertEquals(28, known.getQueries()[0].getTypeCode());
+        Assert.assertEquals(RRCode.AAAA, known.getQueries()[0].type());
+        Assert.assertEquals(28, known.getQueries()[0].typeCode());
     }
 
     @Test
     public void getQueries() {
-        Queries[] queries = query.getQueries();
+        Question[] queries = query.getQueries();
         Assert.assertEquals(1, queries.length);
-        Assert.assertEquals("www.test.com", queries[0].getName());
-        Assert.assertEquals(RRCode.A, queries[0].getType());
-        Assert.assertEquals(1, queries[0].getQclass());
+        Assert.assertEquals("www.test.com", queries[0].name());
+        Assert.assertEquals(RRCode.A, queries[0].type());
+        Assert.assertEquals(1, queries[0].qclass());
 
-        Queries[] bindQueries = digQuery.getQueries();
+        Question[] bindQueries = digQuery.getQueries();
         Assert.assertEquals(1, bindQueries.length);
         Assert.assertEquals(1, digQuery.getHeader().getNumAdditionals());
-        Assert.assertEquals("www.test.com", bindQueries[0].getName());
-        Assert.assertEquals(RRCode.A, bindQueries[0].getType());
-        Assert.assertEquals(1, bindQueries[0].getQclass());
+        Assert.assertEquals("www.test.com", bindQueries[0].name());
+        Assert.assertEquals(RRCode.A, bindQueries[0].type());
+        Assert.assertEquals(1, bindQueries[0].qclass());
         // Assert.assertEquals(Utils.OPT, bindQueries[1].getType());
         // Assert.assertEquals(1, bindQueries[1].getQclass());
     }

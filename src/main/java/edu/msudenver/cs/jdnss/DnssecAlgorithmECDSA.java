@@ -8,7 +8,7 @@ import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
 import java.security.spec.ECPublicKeySpec;
 
-class DnssecAlgorithmECDSA implements DnssecAlgorithm {
+final class DnssecAlgorithmECDSA implements DnssecAlgorithm {
     private final int algorithmCode;
     private final String signatureAlgorithm;
     private final int coordinateLength;

@@ -8,7 +8,7 @@ enum ResponseSection {
     ANSWER, ADDITIONAL, AUTHORITY
 }
 
-class Response {
+final class Response {
     private final Logger logger = JDNSS.logger;
     private static final Set<RRCode> ADDRESS_QUERY_TYPES = EnumSet.of(RRCode.A, RRCode.AAAA);
     private static final Map.Entry<String, List<RR>> EMPTY_RESULT =

@@ -5,7 +5,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.Arrays;
 import java.util.Map;
 
-class RRs {
+final class RRs {
     private int location;
     private final byte[] buffer;
     private static final Logger logger = JDNSS.logger;

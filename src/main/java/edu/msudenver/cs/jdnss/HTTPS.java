@@ -23,7 +23,7 @@ import java.util.Map;
 
 // Source: https://stackoverflow.com/a/34483734
 
-public class HTTPS {
+public final class HTTPS {
     private final Logger logger = JDNSS.logger;
     private static final String DNS_MESSAGE_CONTENT_TYPE = "application/dns-message";
     private static final String JSON_CONTENT_TYPE = "application/dns-json; charset=utf-8";

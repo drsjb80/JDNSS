@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
-class ServerCookie {
+final class ServerCookie {
     private final static Logger logger = JDNSS.logger;
     // What every cookie is made with: set once at startup by useSecret().
     private static volatile Secret secret = new Secret(null);

@@ -114,6 +114,7 @@ class Response {
         reply = buildReply();
     }
 
+    private static final int TYPE_ANY = 255;
     private static final int TYPE_IXFR = 251;
     private static final int TYPE_AXFR = 252;
 
@@ -130,19 +131,40 @@ class Response {
             return;
         }
 
-        if (!q.isKnownType()) {
-            answerUnknownType(q.getTypeCode(), name);
-            return;
-        }
-
         final String cut = findZoneCut(name);
         if (cut != null && !(RRCode.DS == type && cut.equalsIgnoreCase(name))) {
             refer(cut);
             return;
         }
 
+        if (TYPE_ANY == q.getTypeCode()) {
+            answerAny(name);
+            return;
+        }
+
+        if (!q.isKnownType()) {
+            answerUnknownType(q.getTypeCode(), name);
+            return;
+        }
+
         final ResolvedRecords resolvedRecords = resolveRecords(type, name);
         processResolvedRecords(resolvedRecords.name, type, resolvedRecords.records);
+    }
+
+    /*
+    RFC 8482: a question of type ANY asks for every record at a name, and
+    is mostly used to get a large reply sent at someone else.  The answer
+    is one small, made-up HINFO record instead, whose "RFC8482" says why.
+    A name that doesn't exist is still "no such name".
+    */
+    private void answerAny(final String name) {
+        if (!zone.exists(name)) {
+            noResourceRecord();
+            header.markNameError();
+            return;
+        }
+        final HINFORR hinfo = new HINFORR(name, SOA.getTtl(), "RFC8482", "");
+        appendAnswerRecord(hinfo.getBytes(name, minimum));
     }
 
     /*

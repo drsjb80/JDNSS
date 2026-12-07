@@ -44,6 +44,25 @@ public class ServiceAnswersTest {
     }
 
     @Test
+    public void anyGetsTheHinfoRecordRfc8482Describes() throws Exception {
+        // ANY questions are mostly used to make large replies for attacks,
+        // so instead of every record there is one small, made-up HINFO.
+        DnsMessage reply = ServedZones.ask("example.com", 255);
+
+        Assert.assertEquals(0, reply.rcode());
+        Assert.assertEquals(1, reply.answers().size());
+        Assert.assertEquals(13, reply.answers().get(0).type());
+        Assert.assertArrayEquals(new byte[] {7, 'R', 'F', 'C', '8', '4', '8', '2', 0},
+                reply.answers().get(0).rdata());
+    }
+
+    @Test
+    public void anyForANameThatDoesNotExistIsNoSuchName() throws Exception {
+        Assert.assertEquals(ErrorCodes.NAMEERROR.getCode(),
+                ServedZones.ask("nothere.example.com", 255).rcode());
+    }
+
+    @Test
     public void everySrvRecordIsInTheAnswer() throws Exception {
         Assert.assertEquals(2, ServedZones.ask("_sip._udp.example.com", TYPE_SRV).answers().size());
     }

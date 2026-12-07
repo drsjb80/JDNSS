@@ -147,7 +147,7 @@ class Response {
     */
     private void answerAny(final String name) {
         if (!zone.exists(name)) {
-            noResourceRecord();
+            noResourceRecord(name);
             header.markNameError();
             return;
         }
@@ -206,7 +206,8 @@ class Response {
         final Map.Entry<String, List<RR>> resolved = findRR(type, name);
         if (resolved.getValue().isEmpty()) {
             if (!answerIsComplete) {
-                noResourceRecord();
+                // The key is the name the "no" is about: the end of any CNAMEs.
+                noResourceRecord(resolved.getKey());
             }
             return new ResolvedRecords(name, Collections.emptyList());
         }
@@ -248,26 +249,47 @@ class Response {
     */
     private void answerUnknownType(final int typeCode, final String name) {
         logger.debug("No records of unrecognized type " + typeCode + " for " + name);
-        noResourceRecord();
+        noResourceRecord(name);
         if (!nameHasAnyRecords(name)) {
             header.markNameError();
         }
     }
 
-    private void noResourceRecord() {
+    /**
+     * A "no": the zone's SOA, so the answer can be cached (RFC 2308), and,
+     * when DNSSEC records were asked for, the SOA's signatures and the NSEC
+     * records that prove the "no", each with its own signatures.
+     */
+    private void noResourceRecord(final String deniedName) {
         logger.traceEntry();
         authority = Utils.combine(authority, SOA.getNegativeAnswerBytes(zone.getName()));
         numAuthorities = 1;
-        maybeAppendDnssecNegativeResponseMaterial();
+        if (isDnssecEnabled()) {
+            addNegativeSoaSignatures();
+            addDenialProof(deniedName);
+        }
         logger.traceExit();
     }
 
-    private void maybeAppendDnssecNegativeResponseMaterial() {
-        runIfDnssecEnabled(() -> {
-            addDnssecAuthoritySignature(RRCode.SOA, zone.getName());
-            addNSECRecords(zone.getName());
-            addDnssecAuthoritySignature(RRCode.NSEC, zone.getName());
-        });
+    /** Signed with the SOA's own TTL, which a "no" lowers to its negative TTL. */
+    private void addNegativeSoaSignatures() {
+        final String apex = zone.getName();
+        for (RR rr : zone.get(RRCode.RRSIG, apex)) {
+            if (((RRSIG) rr).getTypeCovered() == RRCode.SOA) {
+                appendToSection(ResponseSection.AUTHORITY,
+                        rr.getBytesWithTtl(apex, SOA.getNegativeTtl()));
+            }
+        }
+    }
+
+    private void addDenialProof(final String deniedName) {
+        final List<NSECRR> proof = zone.exists(deniedName)
+                ? NsecProof.forNoData(zone, deniedName)
+                : NsecProof.forNoSuchName(zone, deniedName);
+        for (NSECRR nsec : proof) {
+            appendToSection(ResponseSection.AUTHORITY, nsec.getBytes(nsec.getName(), minimum));
+            addRRSignature(RRCode.NSEC, nsec.getName(), ResponseSection.AUTHORITY);
+        }
     }
 
     private boolean isDnssecEnabled() {
@@ -519,16 +541,6 @@ class Response {
         }
     }
 
-    private void addNSECRecords(final String name) {
-        logger.traceEntry();
-        final List<RR> nsecv = zone.get(RRCode.NSEC, zone.getName());
-
-        final NSECRR nsec = (NSECRR) nsecv.get(0);
-        final byte[] add = nsec.getBytes(name, minimum);
-        authority = Utils.combine(authority, add);
-        numAuthorities++;
-    }
-
     private Map.Entry<String, List<RR>> findRR(final RRCode type, final String name) {
         logger.traceEntry();
         final List<RR> list = zone.get(type, name);
@@ -550,7 +562,7 @@ class Response {
         }
 
         handleMissingRecord(type, name);
-        return emptyResult();
+        return Map.entry(name, Collections.emptyList());
     }
 
     private Map.Entry<String, List<RR>> emptyResult() {
@@ -572,7 +584,7 @@ class Response {
             if (cnames.isEmpty()) {
                 // RFC 6604: "no such name" is about the end of the chain.
                 handleMissingRecord(type, current);
-                return emptyResult();
+                return Map.entry(current, Collections.emptyList());
             }
 
             appendCnameRecord(current, cnames);
@@ -623,7 +635,6 @@ class Response {
         logger.traceEntry();
         if (nameHasAnyRecords(name)) {
             header.markNoError();
-            maybeAddNsecRecord(name);
             return;
         }
 
@@ -632,12 +643,6 @@ class Response {
 
     private boolean nameHasAnyRecords(final String name) {
         return zone.exists(name);
-    }
-
-    private void maybeAddNsecRecord(final String name) {
-        runIfDnssecEnabled(() -> {
-            addNSECRecords(name);
-        });
     }
 
     private void runIfDnssecEnabled(final Runnable action) {

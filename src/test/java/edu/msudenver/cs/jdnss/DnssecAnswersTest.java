@@ -29,6 +29,7 @@ import java.util.Map;
 public class DnssecAnswersTest {
     private static final File RESOURCES = new File("src/test/resources/dnssec");
     private static final int NOERROR = 0;
+    private static final int NXDOMAIN = 3;
 
     /** BIND's reply to each question: section name to its lines. */
     private static Map<String, Map<String, List<String>>> bindAnswers;
@@ -77,6 +78,31 @@ public class DnssecAnswersTest {
     @Test
     public void anAnswerComesWithItsSignature() throws Exception {
         check("www.example.com A", NOERROR);
+    }
+
+    @Test
+    public void noDataIsProvedByTheNamesOwnNsec() throws Exception {
+        // www's NSEC lists its types, and MX isn't one of them.
+        check("www.example.com MX", NOERROR);
+    }
+
+    @Test
+    public void noSuchNameIsProvedByTwoNsecs() throws Exception {
+        // One NSEC covers nothere (mail < nothere < ns1); another shows
+        // there is no wildcard, *.example.com, to answer for it instead.
+        check("nothere.example.com A", NXDOMAIN);
+    }
+
+    @Test
+    public void aNameAfterTheLastIsCoveredByTheNsecThatWrapsAround() throws Exception {
+        // The last NSEC, www's, points back to the zone's name.
+        check("zzz.example.com A", NXDOMAIN);
+    }
+
+    @Test
+    public void anEmptyNonTerminalIsProvedByTheNsecThatCoversIt() throws Exception {
+        // _tcp has no records, so no NSEC, but _sip._tcp below it does.
+        check("_tcp.example.com A", NOERROR);
     }
 
     // ---- asking, and comparing with BIND ----

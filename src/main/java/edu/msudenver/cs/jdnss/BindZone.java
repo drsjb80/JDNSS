@@ -186,6 +186,15 @@ class BindZone extends Zone {
     }
 
     @Override
+    List<RR> getAll(final RRCode type) {
+        final List<RR> all = new ArrayList<>();
+        for (List<RR> records : getTable(type).values()) {
+            all.addAll(records);
+        }
+        return all;
+    }
+
+    @Override
     public List<DNSKEYRR> getDNSKEYs() {
         return new ArrayList<>(dnskeys);
     }

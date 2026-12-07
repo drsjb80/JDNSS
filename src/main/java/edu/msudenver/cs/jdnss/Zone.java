@@ -5,6 +5,7 @@ package edu.msudenver.cs.jdnss;
  * @version $Id: Zone.java,v 1.20 2011/02/14 16:30:32 drb80 Exp $
  */
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +30,15 @@ abstract class Zone {
             }
         }
         return false;
+    }
+
+    /**
+     * Every record of one type, whatever its name, as needed to find the NSEC
+     * records that prove a "no".  A zone that can't list its records gives
+     * none, and its negative answers go without that proof.
+     */
+    List<RR> getAll(final RRCode type) {
+        return Collections.emptyList();
     }
 
     abstract boolean isEmpty();

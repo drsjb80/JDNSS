@@ -38,7 +38,16 @@ class SOARR extends RR {
      * its minimum field, and the SOA goes out with that TTL to say so.
      */
     byte[] getNegativeAnswerBytes(final String question) {
-        return getBytesWithTtl(question, Math.min(getTtl(), minimum));
+        return getBytesWithTtl(question, getNegativeTtl());
+    }
+
+    /**
+     * How long a "no" may be cached (RFC 2308 section 5): the lesser of the
+     * SOA's own TTL and its minimum field.  The SOA in a negative answer, and
+     * its signatures, go out with this TTL.
+     */
+    int getNegativeTtl() {
+        return Math.min(getTtl(), minimum);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package edu.msudenver.cs.jdnss;
 
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.ToString;
 
 import java.util.Set;
@@ -8,6 +9,7 @@ import java.util.Set;
 @ToString
 @EqualsAndHashCode(callSuper = true)
 class NSECRR extends RR {
+    @Getter
     private final String nextDomainName;
     private final Set<RRCode> resourceRecords;
 

@@ -1,21 +1,10 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.ToString;
-
-@ToString
-@EqualsAndHashCode(callSuper = true)
-class MXRR extends BaseRR {
-    @Getter
-    private final String host;
-    @Getter
-    private final int preference;
-
-    MXRR(final String name, final int ttl, final String host, final int preference) {
-        super(name, RRCode.MX, ttl);
-        this.host = host;
-        this.preference = preference;
+/** A mail server for name; lower preferences are tried first (RFC 1035 section 3.3.9). */
+record MXRR(String name, int ttl, String host, int preference) implements RR {
+    @Override
+    public RRCode type() {
+        return RRCode.MX;
     }
 
     @Override

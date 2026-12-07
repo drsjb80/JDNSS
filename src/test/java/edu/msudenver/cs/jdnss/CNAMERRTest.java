@@ -28,7 +28,7 @@ public class CNAMERRTest {
     public void getStringReturnsStoredCanonicalName() {
         String canonical = "example.com";
         CNAMERR cname = new CNAMERR("www.example.com", 3600, canonical);
-        Assert.assertEquals(canonical, cname.getString());
+        Assert.assertEquals(canonical, cname.canonical());
     }
 
     @Test
@@ -41,7 +41,7 @@ public class CNAMERRTest {
     @Test
     public void handleMultipleLevelCNAME() {
         CNAMERR cname = new CNAMERR("deep.sub.example.com", 3600, "final.target.example.com");
-        Assert.assertEquals("final.target.example.com", cname.getString());
+        Assert.assertEquals("final.target.example.com", cname.canonical());
     }
 
     @Test

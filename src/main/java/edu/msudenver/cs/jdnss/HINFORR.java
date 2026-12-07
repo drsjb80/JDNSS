@@ -1,22 +1,14 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.EqualsAndHashCode;
-import lombok.ToString;
-
-@ToString
-@EqualsAndHashCode(callSuper = true)
-class HINFORR extends BaseRR {
-    private final String CPU;
-    private final String OS;
-
-    HINFORR(final String name, final int ttl, final String CPU, final String OS) {
-        super(name, RRCode.HINFO, ttl);
-        this.CPU = CPU;
-        this.OS = OS;
+/** A host's CPU and operating system (RFC 1035 section 3.3.2). */
+record HINFORR(String name, int ttl, String cpu, String os) implements RR {
+    @Override
+    public RRCode type() {
+        return RRCode.HINFO;
     }
 
     @Override
     public byte[] getBytes() {
-        return Utils.combine(Utils.toCS(CPU), Utils.toCS(OS));
+        return Utils.combine(Utils.toCS(cpu), Utils.toCS(os));
     }
 }

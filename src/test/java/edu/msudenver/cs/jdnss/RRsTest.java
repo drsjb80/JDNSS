@@ -348,9 +348,9 @@ public class RRsTest
         Assert.assertArrayEquals(Utils.toCS("hello"), txt.getBytes());
         Assert.assertArrayEquals(Utils.IPV6("2001:db8::1"), aaaa.getBytes());
 
-        Assert.assertEquals("ns1.test.com", ns.getString());
-        Assert.assertEquals("test.com", cname.getString());
-        Assert.assertEquals("host.test.com", ptr.getString());
+        Assert.assertEquals("ns1.test.com", ns.nameserver());
+        Assert.assertEquals("test.com", cname.canonical());
+        Assert.assertEquals("host.test.com", ptr.host());
     }
 
     @Test
@@ -406,7 +406,7 @@ public class RRsTest
                 DnsNameCodec.convertString("mail.test.com"));
 
         Assert.assertArrayEquals(expected, mx.getBytes());
-        Assert.assertEquals("mail.test.com", mx.getHost());
-        Assert.assertEquals(10, mx.getPreference());
+        Assert.assertEquals("mail.test.com", mx.host());
+        Assert.assertEquals(10, mx.preference());
     }
 }

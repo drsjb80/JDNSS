@@ -1,12 +1,14 @@
 package edu.msudenver.cs.jdnss;
 
-class NSRR extends STRINGRR {
-    NSRR(final String domain, final int ttl, final String nameserver) {
-        super(domain, RRCode.NS, ttl);
-        this.string = nameserver;
+/** A name server for the zone that starts at name (RFC 1035 section 3.3.11). */
+record NSRR(String name, int ttl, String nameserver) implements RR {
+    @Override
+    public RRCode type() {
+        return RRCode.NS;
     }
 
-    public String getString() {
-        return string;
+    @Override
+    public byte[] getBytes() {
+        return DnsNameCodec.convertString(nameserver);
     }
 }

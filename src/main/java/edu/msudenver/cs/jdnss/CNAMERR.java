@@ -1,8 +1,14 @@
 package edu.msudenver.cs.jdnss;
 
-class CNAMERR extends STRINGRR {
-    CNAMERR(final String alias, final int ttl, final String canonical) {
-        super(alias, RRCode.CNAME, ttl);
-        this.string = canonical;
+/** name is an alias for canonical (RFC 1035 section 3.3.1). */
+record CNAMERR(String name, int ttl, String canonical) implements RR {
+    @Override
+    public RRCode type() {
+        return RRCode.CNAME;
+    }
+
+    @Override
+    public byte[] getBytes() {
+        return DnsNameCodec.convertString(canonical);
     }
 }

@@ -1,16 +1,16 @@
 package edu.msudenver.cs.jdnss;
 
-class AAAARR extends ADDRRR {
+/** An IPv6 address (RFC 3596). */
+record AAAARR(String name, int ttl, String address) implements RR {
     private static final int GROUPS = 8;
 
-    AAAARR(final String name, final int ttl, final String address) {
-        super(name, RRCode.AAAA, ttl);
+    AAAARR {
         // Kept in one form, so the same address written two ways
         // (1080::8:800:200C:417A and 1080:0:0:0:8:800:200c:417a) is one
         // record, not two (RFC 2181 section 5).  Reading it here also
         // refuses a bad address when the zone is loaded, rather than when
         // someone asks for it.
-        this.address = fullForm(Utils.IPV6(address));
+        address = fullForm(Utils.IPV6(address));
     }
 
     /** All eight groups, in lower case: 1080:0:0:0:8:800:200c:417a. */
@@ -25,6 +25,11 @@ class AAAARR extends ADDRRR {
             text.append(Integer.toHexString(high << 8 | low));
         }
         return text.toString();
+    }
+
+    @Override
+    public RRCode type() {
+        return RRCode.AAAA;
     }
 
     @Override

@@ -28,14 +28,14 @@ public class MXRRTest {
     public void getPreferenceReturnsStoredValue() {
         int preference = 20;
         MXRR mx = new MXRR("example.com", 3600, "mail.example.com", preference);
-        Assert.assertEquals(preference, mx.getPreference());
+        Assert.assertEquals(preference, mx.preference());
     }
 
     @Test
     public void getHostReturnsStoredValue() {
         String host = "mail.example.com";
         MXRR mx = new MXRR("example.com", 3600, host, 10);
-        Assert.assertEquals(host, mx.getHost());
+        Assert.assertEquals(host, mx.host());
     }
 
     @Test
@@ -50,13 +50,13 @@ public class MXRRTest {
         int[] preferences = {10, 20, 30};
         for (int pref : preferences) {
             MXRR mx = new MXRR("example.com", 3600, "mail" + pref + ".example.com", pref);
-            Assert.assertEquals(pref, mx.getPreference());
+            Assert.assertEquals(pref, mx.preference());
         }
     }
 
     @Test
     public void handleZeroPreference() {
         MXRR mx = new MXRR("example.com", 3600, "mail.example.com", 0);
-        Assert.assertEquals(0, mx.getPreference());
+        Assert.assertEquals(0, mx.preference());
     }
 }

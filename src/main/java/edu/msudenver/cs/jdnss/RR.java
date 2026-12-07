@@ -53,14 +53,15 @@ interface RR {
      * Their addresses may go in a reply's additional section.
      */
     default String pointsTo() {
-        if (this instanceof STRINGRR stringRecord) {
-            return stringRecord.getString();
-        } else if (this instanceof MXRR mx) {
-            return mx.getHost();
-        } else if (this instanceof SRVRR srv) {
-            return srv.getTarget();
-        }
-        throw new UnsupportedOperationException(type() + " records don't point to a name");
+        return switch (this) {
+            case NSRR ns -> ns.nameserver();
+            case CNAMERR cname -> cname.canonical();
+            case PTRRR ptr -> ptr.host();
+            case MXRR mx -> mx.host();
+            case SRVRR srv -> srv.getTarget();
+            default -> throw new UnsupportedOperationException(
+                    type() + " records don't point to a name");
+        };
     }
 
     /**

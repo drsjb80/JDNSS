@@ -326,6 +326,13 @@ class Parser {
     private RRCode classifyWordToken(final String tokenText) {
         logger.trace("a = " + tokenText);
 
+        // Inside base64 data, a piece such as "1234", "BEEF" or "NS" is
+        // still data, not a number, hex or a type.
+        final RRCode base64 = matchBase64Token(tokenText);
+        if (base64 != null) {
+            return base64;
+        }
+
         final RRCode knownToken = lookupKnownToken(tokenText);
         if (knownToken != null) {
             return knownToken;

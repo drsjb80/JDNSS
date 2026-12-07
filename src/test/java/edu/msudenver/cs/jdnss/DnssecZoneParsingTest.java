@@ -121,6 +121,21 @@ public class DnssecZoneParsingTest {
     }
 
     @Test
+    public void base64PiecesThatLookLikeOtherWordsAreStillBase64() throws Exception {
+        // In parentheses, a piece may happen to be all digits, all hex, or a
+        // word such as NS; it is still part of the key.
+        String key = "rEwpGdSTu30g8T0RedPA+LG6dgs3pyTFWtVQVzAhAWxfAq4oMkRqt7dWNXFXIP2Vh3YzbY1dbhBS/5tyhNeEFg==";
+        String[] pieces = {"rEwp", "1234", "BEEF", "NS", key.substring(4 + 4 + 4 + 2)};
+        String withPieces = "rEwp" + "1234" + "BEEF" + "NS" + key.substring(14);
+        BindZone zone = parse(String.join("\n",
+                "example.com. 3600 IN SOA ns1.example.com. hostmaster.example.com. 1 7200 3600 1209600 300",
+                "example.com. 3600 IN DNSKEY 256 3 13 ( " + String.join(" ", pieces) + " )"));
+
+        Assert.assertEquals(withPieces,
+                ((DNSKEYRR) zone.get(RRCode.DNSKEY, "example.com").get(0)).getPublicKey());
+    }
+
+    @Test
     public void base64WithoutParenthesesEndsWithItsLine() throws Exception {
         // "www" is also good base64, but it starts the next record.
         String key = "rEwpGdSTu30g8T0RedPA+LG6dgs3pyTFWtVQVzAhAWxfAq4oMkRqt7dWNXFXIP2Vh3YzbY1dbhBS/5tyhNeEFg==";

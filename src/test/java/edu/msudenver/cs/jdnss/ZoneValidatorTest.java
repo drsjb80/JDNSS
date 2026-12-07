@@ -1,5 +1,6 @@
 package edu.msudenver.cs.jdnss;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -12,15 +13,23 @@ public class ZoneValidatorTest {
     private Zone zone;
     private List<RR> records;
 
+    private ServerSettings originalSettings;
+
+    @After
+    public void restoreSettings() {
+        JDNSS.useSettings(originalSettings);
+    }
+
     @Before
     public void setUp() throws Exception {
+        originalSettings = JDNSS.settings();
         zone = new BindZone("example.com");
         records = new ArrayList<>();
     }
 
     @Test
     public void validateReturnsUnsignedWhenNoRRSIGs() {
-        zone.setDnssecEnabled(false);
+        TestSettings.use(args -> args.dnssecValidationEnabled = false);
         List<RR> aRecords = new ArrayList<>();
         aRecords.add(new ARR("www.example.com", 300, "192.0.2.1"));
 
@@ -31,7 +40,7 @@ public class ZoneValidatorTest {
 
     @Test
     public void validateReturnsUnsignedWhenNoValidatingKeys() {
-        zone.setDnssecEnabled(true);
+        TestSettings.use(args -> args.dnssecValidationEnabled = true);
         String signature = Base64.getEncoder().encodeToString(new byte[256]);
         RRSIG rrsig = new RRSIG(
             "www.example.com", 300, RRCode.A,
@@ -51,7 +60,7 @@ public class ZoneValidatorTest {
 
     @Test
     public void validateReturnsUnverifiedWhenDNSSECDisabled() {
-        zone.setDnssecEnabled(false);
+        TestSettings.use(args -> args.dnssecValidationEnabled = false);
 
         List<RR> aRecords = new ArrayList<>();
         aRecords.add(new ARR("www.example.com", 300, "192.0.2.1"));
@@ -63,7 +72,7 @@ public class ZoneValidatorTest {
 
     @Test
     public void validateReturnsUnverifiedForEmptyRRset() {
-        zone.setDnssecEnabled(true);
+        TestSettings.use(args -> args.dnssecValidationEnabled = true);
         List<RR> emptyRecords = new ArrayList<>();
 
         ValidationResult result = ZoneValidator.validate(RRCode.A, "www.example.com", emptyRecords, zone);
@@ -74,7 +83,7 @@ public class ZoneValidatorTest {
     @Test
     public void validateFiltersOutNonmatchingRRSIGs() {
         Zone testZone = new BindZone("example.com");
-        testZone.setDnssecEnabled(false);
+        TestSettings.use(args -> args.dnssecValidationEnabled = false);
         String signature = Base64.getEncoder().encodeToString(new byte[256]);
         RRSIG wrongTypeRrsig = new RRSIG(
             "www.example.com", 300, RRCode.MX,
@@ -141,7 +150,7 @@ public class ZoneValidatorTest {
     @Test
     public void validateHandlesMissingDomainInRRSIG() {
         Zone testZone = new BindZone("example.com");
-        testZone.setDnssecEnabled(false);
+        TestSettings.use(args -> args.dnssecValidationEnabled = false);
         String signature = Base64.getEncoder().encodeToString(new byte[256]);
         RRSIG orphanRrsig = new RRSIG(
             "orphan.example.com", 300, RRCode.A,
@@ -161,7 +170,7 @@ public class ZoneValidatorTest {
 
     @Test
     public void validateReturnsUnsignedForDifferentRecordType() {
-        zone.setDnssecEnabled(false);
+        TestSettings.use(args -> args.dnssecValidationEnabled = false);
         List<RR> mxRecords = new ArrayList<>();
         mxRecords.add(new MXRR("example.com", 300, "mail.example.com", 10));
 

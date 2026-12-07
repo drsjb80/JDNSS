@@ -444,8 +444,7 @@ public class HTTPSTest {
     public void getSslContextLoadsTemporaryKeyStore() throws Exception {
         Path keyStoreFile = Files.createTempFile("jdnss-https", ".jks");
         char[] password = "changeit".toCharArray();
-        Object originalKeyStoreFile = getJargField("keystoreFile");
-        Object originalKeyStorePassword = getJargField("keystorePassword");
+        ServerSettings originalSettings = JDNSS.settings();
 
         try {
             KeyStore keyStore = KeyStore.getInstance("JKS");
@@ -454,50 +453,51 @@ public class HTTPSTest {
                 keyStore.store(output, password);
             }
 
-            setJargField("keystoreFile", keyStoreFile.toString());
-            setJargField("keystorePassword", "changeit");
+            TestSettings.use(args -> {
+                args.keystoreFile = keyStoreFile.toString();
+                args.keystorePassword = "changeit";
+            });
 
             HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
 
             Assert.assertNotNull(https.getSslContext());
         } finally {
-            setJargField("keystoreFile", originalKeyStoreFile);
-            setJargField("keystorePassword", originalKeyStorePassword);
+            JDNSS.useSettings(originalSettings);
             Files.deleteIfExists(keyStoreFile);
         }
     }
 
     @Test(expected = AssertionError.class)
     public void getSslContextRejectsMissingPassword() throws Exception {
-        Object originalKeyStoreFile = getJargField("keystoreFile");
-        Object originalKeyStorePassword = getJargField("keystorePassword");
+        ServerSettings originalSettings = JDNSS.settings();
 
         try {
-            setJargField("keystoreFile", "server.jks");
-            setJargField("keystorePassword", null);
+            TestSettings.use(args -> {
+                args.keystoreFile = "server.jks";
+                args.keystorePassword = null;
+            });
 
             HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
             https.getSslContext();
         } finally {
-            setJargField("keystoreFile", originalKeyStoreFile);
-            setJargField("keystorePassword", originalKeyStorePassword);
+            JDNSS.useSettings(originalSettings);
         }
     }
 
     @Test(expected = java.io.FileNotFoundException.class)
     public void getSslContextRejectsMissingFile() throws Exception {
-        Object originalKeyStoreFile = getJargField("keystoreFile");
-        Object originalKeyStorePassword = getJargField("keystorePassword");
+        ServerSettings originalSettings = JDNSS.settings();
 
         try {
-            setJargField("keystoreFile", "/tmp/jdnss-does-not-exist.jks");
-            setJargField("keystorePassword", "changeit");
+            TestSettings.use(args -> {
+                args.keystoreFile = "/tmp/jdnss-does-not-exist.jks";
+                args.keystorePassword = "changeit";
+            });
 
             HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
             https.getSslContext();
         } finally {
-            setJargField("keystoreFile", originalKeyStoreFile);
-            setJargField("keystorePassword", originalKeyStorePassword);
+            JDNSS.useSettings(originalSettings);
         }
     }
 
@@ -648,17 +648,7 @@ public class HTTPSTest {
         return zone;
     }
 
-    private static void setJargField(final String fieldName, final Object value) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(JDNSS.jargs, value);
-    }
 
-    private static Object getJargField(final String fieldName) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return field.get(JDNSS.jargs);
-    }
 
     @SuppressWarnings("unchecked")
     private static Map<String, Zone> getBindZones() throws Exception {

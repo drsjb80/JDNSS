@@ -15,7 +15,6 @@ class DBZone extends Zone {
     private final DBConnection dbConnection;
     private final List<DNSKEYRR> dnskeys = new ArrayList<>();
     private final Map<String, ValidationResult> validationCache = new HashMap<>();
-    private boolean dnssecEnabled = false;
 
     DBZone() {
         zoneName = null;
@@ -54,16 +53,6 @@ class DBZone extends Zone {
     @Override
     public List<DNSKEYRR> getDNSKEYs() {
         return new ArrayList<>(dnskeys);
-    }
-
-    @Override
-    public boolean isDnssecEnabled() {
-        return dnssecEnabled;
-    }
-
-    @Override
-    public void setDnssecEnabled(final boolean enabled) {
-        this.dnssecEnabled = enabled;
     }
 
     @Override

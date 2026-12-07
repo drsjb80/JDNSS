@@ -9,30 +9,21 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class JDNSSWiringTest {
-    private String[] originalIpAddresses;
-    private String originalServerSecret;
-    private String[] originalAdditional;
     private Map<String, Zone> originalZones;
     private Object originalDbConnection;
 
     @Before
     public void setUp() throws Exception {
-        originalIpAddresses = JDNSS.jargs.IPaddresses;
-        originalServerSecret = (String) getJargField("serverSecret");
-        originalAdditional = (String[]) getJargField("additional");
         originalZones = new HashMap<>(getBindZones());
         originalDbConnection = getDbConnection();
     }
 
     @After
     public void tearDown() throws Exception {
-        JDNSS.jargs.IPaddresses = originalIpAddresses;
-        setJargField("serverSecret", originalServerSecret);
-        setJargField("additional", originalAdditional);
-
         Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.putAll(originalZones);
@@ -40,54 +31,31 @@ public class JDNSSWiringTest {
         setDbConnection(originalDbConnection);
     }
 
-    @Test
-    public void normalizeIpAddressOptionClearsDefaultWhenFlagPresent() {
-        JDNSS.jargs.IPaddresses = new String[] {"UDP@0.0.0.0@53"};
-
-        JDNSS.normalizeIpAddressOption(new String[] {"--IPaddresses=UDP@127.0.0.1@53"});
-
-        Assert.assertNull(JDNSS.jargs.IPaddresses);
+    private static List<String> listenersFor(final String... commandLine) {
+        return ServerSettings.fromMutable(JDNSS.parseCommandLineArgs(commandLine)).listeners();
     }
 
     @Test
-    public void normalizeIpAddressOptionLeavesDefaultWhenFlagMissing() {
-        JDNSS.jargs.IPaddresses = new String[] {"UDP@0.0.0.0@53"};
-
-        JDNSS.normalizeIpAddressOption(new String[] {"--threads=4"});
-
-        Assert.assertNotNull(JDNSS.jargs.IPaddresses);
-        Assert.assertEquals(1, JDNSS.jargs.IPaddresses.length);
+    public void givenListenersReplaceTheDefaults() {
+        Assert.assertEquals(List.of("UDP@127.0.0.1@5300"),
+                listenersFor("--IPaddresses=UDP@127.0.0.1@5300"));
     }
 
     @Test
-    public void normalizeIpAddressOptionClearsDefaultWhenSingleDashFlagPresent() {
-        JDNSS.jargs.IPaddresses = new String[] {"UDP@0.0.0.0@53"};
-
-        JDNSS.normalizeIpAddressOption(new String[] {"-IPaddresses=TCP@127.0.0.1@53"});
-
-        Assert.assertNull(JDNSS.jargs.IPaddresses);
+    public void givenListenersWithOneDashReplaceTheDefaults() {
+        Assert.assertEquals(List.of("TCP@127.0.0.1@53"), listenersFor("-IPaddresses=TCP@127.0.0.1@53"));
     }
 
     @Test
-    public void parseCommandLineArgsUsesOverrideSemanticsForIpAddresses() {
-        JDNSS.jargs.IPaddresses = new String[] {"UDP@0.0.0.0@53"};
-
-        JDNSS.parseCommandLineArgs(new String[] {"--IPaddresses=UDP@127.0.0.1@5300"});
-
-        Assert.assertNotNull(JDNSS.jargs.IPaddresses);
-        Assert.assertEquals(1, JDNSS.jargs.IPaddresses.length);
-        Assert.assertEquals("UDP@127.0.0.1@5300", JDNSS.jargs.IPaddresses[0]);
+    public void repeatedListenersAreAllKept() {
+        Assert.assertEquals(List.of("UDP@127.0.0.1@5300", "TCP@127.0.0.1@5300"),
+                listenersFor("--IPaddresses=UDP@127.0.0.1@5300", "--IPaddresses=TCP@127.0.0.1@5300"));
     }
 
     @Test
-    public void buildRuntimeConfigPreservesBoundaryLengthSecret() throws Exception {
-        setJargField("serverSecret", "0123456789abcdef");
-        setJargField("additional", new String[] {"example.com"});
-
-        JDNSS.RuntimeConfig runtimeConfig = JDNSS.buildRuntimeConfig();
-
-        Assert.assertEquals("0123456789abcdef", runtimeConfig.getServerSecret());
-        Assert.assertArrayEquals(new String[] {"example.com"}, runtimeConfig.getAdditional());
+    public void withoutListenersTheDefaultsAreUsed() {
+        Assert.assertEquals(List.of("TLS@0.0.0.0@853", "TCP@0.0.0.0@53", "UDP@0.0.0.0@53"),
+                listenersFor("--threads=4"));
     }
 
     @Test
@@ -156,17 +124,7 @@ public class JDNSSWiringTest {
         return dbConnectionField.get(null);
     }
 
-    private static Object getJargField(final String fieldName) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return field.get(JDNSS.jargs);
-    }
 
-    private static void setJargField(final String fieldName, final Object value) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(JDNSS.jargs, value);
-    }
 
     private static void setDbConnection(final Object dbConnectionValue) throws Exception {
         Field dbConnectionField = JDNSS.class.getDeclaredField("DBConnection");

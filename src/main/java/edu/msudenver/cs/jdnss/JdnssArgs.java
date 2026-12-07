@@ -1,24 +1,31 @@
 package edu.msudenver.cs.jdnss;
 
-import lombok.Getter;
-
 enum JDNSSLogLevels {OFF, FATAL, ERROR, WARN, INFO, DEBUG, TRACE, ALL}
 
-class jdnssArgs {
-    @Getter private boolean once = false;
-    @Getter private int threads = 10;
+/**
+ * Command line options for JDNSS, filled in by JCLO (each field is an
+ * option: --threads=4).  JCLO adds one array element each time a flag is
+ * repeated, so array defaults are null here and are applied by
+ * ServerSettings instead.
+ *
+ * Only JCLO writes these fields; everything else reads the validated,
+ * immutable ServerSettings made from them.
+ */
+class JdnssArgs {
+    boolean once = false;
+    int threads = 10;
+    boolean version;
+    boolean help;
 
-    @Getter private boolean version;
-    String[] IPaddresses = {"TLS@0.0.0.0@853", "TCP@0.0.0.0@53", "UDP@0.0.0.0@53"};
+    /** Where to listen, "UDP@0.0.0.0@53"; see ServerSettings for the default. */
+    String[] IPaddresses;
     int backlog = 4;
     JDNSSLogLevels logLevel = JDNSSLogLevels.ERROR;
 
-    @Getter private boolean help;
-
-    @Getter private String DBClass;
-    @Getter private String DBURL;
-    @Getter private String DBUser;
-    @Getter private String DBPass;
+    String DBClass;
+    String DBURL;
+    String DBUser;
+    String DBPass;
 
     String serverSecret;
 
@@ -26,8 +33,9 @@ class jdnssArgs {
     String keystorePassword;
     boolean debugSSL;
 
-    @Getter private String additional[];
+    /** The zone files to serve. */
+    String additional[];
 
-    @Getter private boolean dnssecValidationEnabled = false;
-    @Getter private boolean dnssecRefuseUnsigned = false;
+    boolean dnssecValidationEnabled = false;
+    boolean dnssecRefuseUnsigned = false;
 }

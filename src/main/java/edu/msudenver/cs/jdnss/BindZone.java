@@ -4,13 +4,13 @@ package edu.msudenver.cs.jdnss;
  * @version $Id: BindZone.java,v 1.1 2011/03/03 22:35:14 drb80 Exp $
  */
 
-import lombok.Getter;
 import org.apache.logging.log4j.Logger;
 
 import java.util.*;
 
 class BindZone extends Zone {
-    @Getter private String name;
+    // Set when the zone is made, and changed by its SOA record while parsing.
+    private String name;
 
     /*
     ** might not be the best to have different tables for each, but
@@ -21,13 +21,14 @@ class BindZone extends Zone {
     private final Map<RRCode, Map<String, List<RR>>> tableOfTables = new HashMap<>();
     private final List<DNSKEYRR> dnskeys = new ArrayList<>();
     private final Map<String, ValidationResult> validationCache = new HashMap<>();
-    private boolean dnssecEnabled = false;
 
     private final Logger logger = JDNSS.logger;
 
     BindZone() { this.name = null; }
 
     @Override boolean isEmpty() { return this.name == null; }
+
+    @Override String getName() { return name; }
 
     /**
      * A name exists if it has records of any type, or if a name below it
@@ -205,16 +206,6 @@ class BindZone extends Zone {
     @Override
     public List<DNSKEYRR> getDNSKEYs() {
         return new ArrayList<>(dnskeys);
-    }
-
-    @Override
-    public boolean isDnssecEnabled() {
-        return dnssecEnabled;
-    }
-
-    @Override
-    public void setDnssecEnabled(final boolean enabled) {
-        this.dnssecEnabled = enabled;
     }
 
     @Override

@@ -26,17 +26,17 @@ public class UDPTest {
     // Some tests turn on "answer once and exit".  Each test starts with it
     // off and puts it back afterwards: a listener left in that mode calls
     // System.exit and ends the whole test run.
-    private Object originalOnce;
+    private ServerSettings originalSettings;
 
     @Before
     public void startWithOnceOff() throws Exception {
-        originalOnce = getJargField("once");
-        setJargField("once", false);
+        originalSettings = JDNSS.settings();
+        TestSettings.use(args -> args.once = false);
     }
 
     @After
     public void restoreOnce() throws Exception {
-        setJargField("once", originalOnce);
+        JDNSS.useSettings(originalSettings);
     }
 
     private static class TestUDP extends UDP {
@@ -118,7 +118,7 @@ public class UDPTest {
 
     @Test
     public void runInOnceModeSubmitsTaskAndExits() throws Exception {
-        setJargField("once", true);
+        TestSettings.use(args -> args.once = true);
 
         TestUDP udp = new TestUDP(new byte[] {1, 2, 3, 4}, false);
 
@@ -129,7 +129,7 @@ public class UDPTest {
 
     @Test
     public void runContinuesAfterReceiveExceptionThenExitsOnSuccess() throws Exception {
-        setJargField("once", true);
+        TestSettings.use(args -> args.once = true);
 
         TestUDP udp = new TestUDP(new byte[] {5, 6, 7}, true);
 
@@ -231,17 +231,5 @@ public class UDPTest {
             Assert.assertTrue(e.getMessage(),
                     e.getMessage().contains("127.0.0.1@" + taken.getLocalPort()));
         }
-    }
-
-    private static Object getJargField(final String fieldName) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return field.get(JDNSS.jargs);
-    }
-
-    private static void setJargField(final String fieldName, final Object value) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(JDNSS.jargs, value);
     }
 }

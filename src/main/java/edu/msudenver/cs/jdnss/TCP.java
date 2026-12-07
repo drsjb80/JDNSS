@@ -57,14 +57,15 @@ class TCP extends Thread {
 
     private static ServerSocket bind(final String type, final String address, final int port)
             throws IOException {
-        int backlog = JDNSS.jargs.backlog;
+        final ServerSettings settings = JDNSS.settings();
+        int backlog = settings.backlog();
         switch(type) {
             case "TLS":
-                assert JDNSS.jargs.keystoreFile != null;
-                assert JDNSS.jargs.keystorePassword!= null;
-                System.setProperty("javax.net.ssl.keyStore", JDNSS.jargs.keystoreFile);
-                System.setProperty("javax.net.ssl.keyStorePassword", JDNSS.jargs.keystorePassword);
-                if (JDNSS.jargs.debugSSL) {
+                assert settings.keystoreFile() != null;
+                assert settings.keystorePassword().value() != null;
+                System.setProperty("javax.net.ssl.keyStore", settings.keystoreFile());
+                System.setProperty("javax.net.ssl.keyStorePassword", settings.keystorePassword().value());
+                if (settings.debugSSL()) {
                     System.setProperty("javax.net.debug", "all");
                 }
 
@@ -99,7 +100,7 @@ class TCP extends Thread {
     }
 
     private static ExecutorService fixedSizePool() {
-        return Executors.newFixedThreadPool(JDNSS.jargs.getThreads());
+        return Executors.newFixedThreadPool(JDNSS.settings().threads());
     }
 
     Future<?> submitSocketTask(final ExecutorService pool, final Socket socket) {
@@ -145,7 +146,7 @@ class TCP extends Thread {
 
             // if we're only supposed to answer once, and we're the first,
             // bring everything down with us.
-            if (JDNSS.jargs.isOnce()) {
+            if (JDNSS.settings().once()) {
                 waitForCompletion(f);
                 exitProcess(0);
             }

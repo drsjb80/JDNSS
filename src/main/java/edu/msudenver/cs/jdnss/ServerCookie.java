@@ -9,8 +9,15 @@ import java.security.NoSuchAlgorithmException;
 
 class ServerCookie {
     private final static Logger logger = JDNSS.logger;
-    final private String serverSecret = JDNSS.jargs.serverSecret;
+    // What every cookie is made with: set once at startup by useSecret().
+    private static volatile Secret secret = new Secret(null);
+    private final String serverSecret = secret.value();
     private final long hash;
+
+    /** The secret cookies are made with, from the command line or made up at startup. */
+    static void useSecret(final Secret serverSecret) {
+        secret = serverSecret;
+    }
 
     private byte[] serverSecretBytes() {
         String secret = serverSecret == null ? "" : serverSecret;

@@ -1,6 +1,7 @@
 package edu.msudenver.cs.jdnss;
 
 import org.junit.Assert;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -18,13 +19,21 @@ import java.util.List;
 public class RealSignaturesTest {
     private BindZone zone;
 
+    private ServerSettings originalSettings;
+
+    @After
+    public void restoreSettings() {
+        JDNSS.useSettings(originalSettings);
+    }
+
     @Before
     public void readTheSignedZone() throws Exception {
+        originalSettings = JDNSS.settings();
         zone = new BindZone("example.com");
         try (InputStream in = new FileInputStream("src/test/resources/dnssec/example.com")) {
             new Parser(in, zone, null).RRs();
         }
-        zone.setDnssecEnabled(true);
+        TestSettings.use(args -> args.dnssecValidationEnabled = true);
     }
 
     private ValidationResult check(final RRCode type, final String name) {
@@ -58,7 +67,7 @@ public class RealSignaturesTest {
         try (InputStream in = new FileInputStream("src/test/resources/dnssec/nsec3-optout/example.com")) {
             new Parser(in, nsec3Zone, null).RRs();
         }
-        nsec3Zone.setDnssecEnabled(true);
+        TestSettings.use(args -> args.dnssecValidationEnabled = true);
 
         Assert.assertEquals(ValidationResult.VALID, ZoneValidator.validate(RRCode.NSEC3PARAM,
                 "example.com", nsec3Zone.get(RRCode.NSEC3PARAM, "example.com"), nsec3Zone));
@@ -80,7 +89,7 @@ public class RealSignaturesTest {
             try (InputStream in = new FileInputStream("src/test/resources/dnssec/algorithms/" + name)) {
                 new Parser(in, signed, null).RRs();
             }
-            signed.setDnssecEnabled(true);
+            TestSettings.use(args -> args.dnssecValidationEnabled = true);
 
             for (RRCode type : List.of(RRCode.SOA, RRCode.DNSKEY)) {
                 Assert.assertEquals(name + " " + type, ValidationResult.VALID,

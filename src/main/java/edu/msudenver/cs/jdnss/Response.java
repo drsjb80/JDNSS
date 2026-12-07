@@ -373,8 +373,7 @@ class Response {
             return false;
         }
 
-        final JDNSS.RuntimeConfig config = JDNSS.getRuntimeConfig();
-        return config != null && config.isDnssecRefuseUnsigned() && isDnssecEnabled();
+        return JDNSS.settings().dnssecRefuseUnsigned() && isDnssecEnabled();
     }
 
     private void addDnssecAuthoritySignature(final RRCode type, final String name) {

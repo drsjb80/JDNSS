@@ -12,7 +12,8 @@ final class ZoneValidator {
 
     static ValidationResult validate(final RRCode rrsetType, final String rrsetName,
                                      final List<? extends RR> rrset, final Zone zone) {
-        if (!zone.isDnssecEnabled()) {
+        // --dnssecValidationEnabled: otherwise signatures aren't checked.
+        if (!JDNSS.settings().dnssecValidationEnabled()) {
             return ValidationResult.UNSIGNED;
         }
 

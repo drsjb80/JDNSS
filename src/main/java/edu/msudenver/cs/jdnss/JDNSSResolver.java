@@ -56,8 +56,7 @@ final class JDNSSResolver {
             return;
         }
 
-        // ServerCookie reads the cookie secret from JDNSS's own arguments.
-        JDNSS.jargs.serverSecret = JDNSS.resolveServerSecret(resolverArgs.serverSecret);
+        ServerCookie.useSecret(new Secret(ServerSettings.resolveServerSecret(resolverArgs.serverSecret)));
 
         start(settings);
     }

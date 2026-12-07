@@ -7,7 +7,7 @@ import org.junit.Test;
 public class JdnssArgsJcloParseTest {
     @Test
     public void parseWiresBooleanAndScalarOptions() {
-        jdnssArgs args = new jdnssArgs();
+        JdnssArgs args = new JdnssArgs();
 
         new JCLO(args).parse(new String[] {
                 "--threads=7",
@@ -16,35 +16,34 @@ public class JdnssArgsJcloParseTest {
                 "--version"
         });
 
-        Assert.assertEquals(7, args.getThreads());
-        Assert.assertTrue(args.isOnce());
-        Assert.assertTrue(args.isHelp());
-        Assert.assertTrue(args.isVersion());
+        Assert.assertEquals(7, args.threads);
+        Assert.assertTrue(args.once);
+        Assert.assertTrue(args.help);
+        Assert.assertTrue(args.version);
     }
 
     @Test
-    public void parseAppendsIpAddressesWithoutPreNormalization() {
-        jdnssArgs args = new jdnssArgs();
+    public void parseCollectsOnlyTheGivenIpAddresses() {
+        // The defaults are ServerSettings', so JCLO has nothing to append to.
+        JdnssArgs args = new JdnssArgs();
 
         new JCLO(args).parse(new String[] {"--IPaddresses=UDP@127.0.0.1@5300"});
 
-        Assert.assertNotNull(args.IPaddresses);
-        Assert.assertEquals(4, args.IPaddresses.length);
-        Assert.assertEquals("UDP@127.0.0.1@5300", args.IPaddresses[3]);
+        Assert.assertArrayEquals(new String[] {"UDP@127.0.0.1@5300"}, args.IPaddresses);
     }
 
     @Test
     public void parseCapturesPositionalZonesAsAdditional() {
-        jdnssArgs args = new jdnssArgs();
+        JdnssArgs args = new JdnssArgs();
 
         new JCLO(args).parse(new String[] {"test.com", "example.com"});
 
-        Assert.assertArrayEquals(new String[] {"test.com", "example.com"}, args.getAdditional());
+        Assert.assertArrayEquals(new String[] {"test.com", "example.com"}, args.additional);
     }
 
     @Test
     public void parseWiresAdditionalReflectedFields() {
-        jdnssArgs args = new jdnssArgs();
+        JdnssArgs args = new JdnssArgs();
 
         new JCLO(args).parse(new String[] {
                 "--backlog=9",

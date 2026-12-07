@@ -16,11 +16,13 @@ public class DnssecResponseIntegrationTest {
     private Response response;
     private Query query;
     private Map<String, Zone> originalZones;
+    private ServerSettings originalSettings;
 
     @Before
     public void setUp() throws Exception {
         final Map<String, Zone> liveZones = getBindZones();
         originalZones = new HashMap<>(liveZones);
+        originalSettings = JDNSS.settings();
 
         liveZones.clear();
         zone = new BindZone(ZONE_NAME);
@@ -37,6 +39,7 @@ public class DnssecResponseIntegrationTest {
         final Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.putAll(originalZones);
+        JDNSS.useSettings(originalSettings);
     }
 
     @SuppressWarnings("unchecked")
@@ -66,7 +69,7 @@ public class DnssecResponseIntegrationTest {
 
     @Test
     public void responseWithoutDnssecReturnsSameRecords() throws Exception {
-        zone.setDnssecEnabled(false);
+        TestSettings.use(args -> args.dnssecValidationEnabled = false);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         response = new Response(query, true);
@@ -239,7 +242,7 @@ public class DnssecResponseIntegrationTest {
 
     @Test
     public void responseDoesNotInjectDNSSECRecordsWhenUnsigned() throws Exception {
-        zone.setDnssecEnabled(true);
+        TestSettings.use(args -> args.dnssecValidationEnabled = true);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         response = new Response(query, true);
@@ -269,30 +272,6 @@ public class DnssecResponseIntegrationTest {
         assertNotNull(result);
     }
 
-    @Test
-    public void dnssecEnabledFlagIsRespected() throws Exception {
-        zone.setDnssecEnabled(true);
-        assertTrue(zone.isDnssecEnabled());
 
-        response = new Response(query, true);
-        assertNotNull(response);
-    }
 
-    @Test
-    public void dnssecCanBeDisabled() throws Exception {
-        zone.setDnssecEnabled(true);
-        zone.setDnssecEnabled(false);
-        assertFalse(zone.isDnssecEnabled());
-
-        response = new Response(query, true);
-        assertNotNull(response);
-    }
-
-    @Test
-    public void dnssecCanBeToggled() throws Exception {
-        assertTrue(zone.isDnssecEnabled() || !zone.isDnssecEnabled());
-
-        response = new Response(query, true);
-        assertNotNull(response);
-    }
 }

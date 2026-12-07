@@ -4,7 +4,9 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -30,12 +32,11 @@ final class ServedZones {
 
     /** Serve zone files, each named for its zone, as JDNSS does. */
     void addFiles(final File... files) throws Exception {
-        String[] paths = new String[files.length];
-        for (int i = 0; i < files.length; i++) {
-            paths[i] = files[i].getPath();
+        List<String> paths = new ArrayList<>();
+        for (File file : files) {
+            paths.add(file.getPath());
         }
-        JDNSS.loadAdditionalZones(paths, new JDNSS.RuntimeConfig("a test secret, unused", paths,
-                false, false));
+        JDNSS.loadAdditionalZones(paths, false);
     }
 
     void restore() throws Exception {

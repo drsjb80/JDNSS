@@ -15,7 +15,7 @@ public class StrictDnssecModeTest {
     private BindZone zone;
     private Query query;
     private Map<String, Zone> originalZones;
-    private Object originalRuntimeConfig;
+    private ServerSettings originalSettings;
 
     @Before
     public void setUp() throws Exception {
@@ -31,7 +31,7 @@ public class StrictDnssecModeTest {
         byte[] queryBytes = buildQuery(0x1234, ZONE_NAME, RRCode.A);
         query = Query.parse(queryBytes, "");
 
-        saveRuntimeConfig();
+        originalSettings = JDNSS.settings();
     }
 
     @After
@@ -39,7 +39,7 @@ public class StrictDnssecModeTest {
         final Map<String, Zone> liveZones = getBindZones();
         liveZones.clear();
         liveZones.putAll(originalZones);
-        restoreRuntimeConfig();
+        JDNSS.useSettings(originalSettings);
     }
 
     @SuppressWarnings("unchecked")
@@ -49,26 +49,12 @@ public class StrictDnssecModeTest {
         return (Map<String, Zone>) field.get(null);
     }
 
-    private void saveRuntimeConfig() throws Exception {
-        final Field field = JDNSS.class.getDeclaredField("currentRuntimeConfig");
-        field.setAccessible(true);
-        originalRuntimeConfig = field.get(null);
-    }
-
-    private void restoreRuntimeConfig() throws Exception {
-        final Field field = JDNSS.class.getDeclaredField("currentRuntimeConfig");
-        field.setAccessible(true);
-        field.set(null, originalRuntimeConfig);
-    }
-
-    private void setRuntimeConfig(final boolean dnssecValidationEnabled,
-                                   final boolean dnssecRefuseUnsigned) throws Exception {
-        final JDNSS.RuntimeConfig config = new JDNSS.RuntimeConfig(
-            "secret", new String[]{}, dnssecValidationEnabled, dnssecRefuseUnsigned
-        );
-        final Field field = JDNSS.class.getDeclaredField("currentRuntimeConfig");
-        field.setAccessible(true);
-        field.set(null, config);
+    private static void setRuntimeConfig(final boolean dnssecValidationEnabled,
+                                         final boolean dnssecRefuseUnsigned) {
+        TestSettings.use(args -> {
+            args.dnssecValidationEnabled = dnssecValidationEnabled;
+            args.dnssecRefuseUnsigned = dnssecRefuseUnsigned;
+        });
     }
 
     private static byte[] buildQuery(final int id, final String qName, final RRCode type) {
@@ -110,7 +96,6 @@ public class StrictDnssecModeTest {
     @Test
     public void strictModeDisabledReturnsRecords() throws Exception {
         setRuntimeConfig(true, false);
-        zone.setDnssecEnabled(true);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         Response response = new Response(query, true);
@@ -124,7 +109,6 @@ public class StrictDnssecModeTest {
     @Test
     public void strictModeEnabledWithUnsignedReturnsServfail() throws Exception {
         setRuntimeConfig(true, true);
-        zone.setDnssecEnabled(true);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQueryWithDnssec(0x5678, "www." + ZONE_NAME, RRCode.A);
@@ -141,7 +125,6 @@ public class StrictDnssecModeTest {
     public void strictModeStillSaysNoSuchName() throws Exception {
         // A "no" has no records to be unsigned; its proof is signed on its own.
         setRuntimeConfig(true, true);
-        zone.setDnssecEnabled(true);
 
         byte[] queryBytes = buildQueryWithDnssec(0x5678, "nothere." + ZONE_NAME, RRCode.A);
         Query nothereQuery = Query.parse(queryBytes, "");
@@ -155,7 +138,6 @@ public class StrictDnssecModeTest {
     @Test
     public void strictModeDoesNotAffectSignedRecords() throws Exception {
         setRuntimeConfig(true, true);
-        zone.setDnssecEnabled(true);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         String signature = Base64.getEncoder().encodeToString(new byte[256]);
@@ -180,7 +162,6 @@ public class StrictDnssecModeTest {
     @Test
     public void strictModeDisabledWithUnsignedDoesNotReturnServfail() throws Exception {
         setRuntimeConfig(true, false);
-        zone.setDnssecEnabled(true);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQueryWithDnssec(0xdef0, "www." + ZONE_NAME, RRCode.A);
@@ -196,7 +177,6 @@ public class StrictDnssecModeTest {
     @Test
     public void strictModeRequiresDnssecEnabled() throws Exception {
         setRuntimeConfig(false, true);
-        zone.setDnssecEnabled(false);
         zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
 
         byte[] queryBytes = buildQuery(0x1111, "www." + ZONE_NAME, RRCode.A);
@@ -212,7 +192,6 @@ public class StrictDnssecModeTest {
     @Test
     public void strictModeDoesNotAffectValidRecords() throws Exception {
         setRuntimeConfig(true, true);
-        zone.setDnssecEnabled(true);
         zone.add("valid." + ZONE_NAME, new ARR("valid." + ZONE_NAME, 300, "192.0.2.100"));
 
         byte[] queryBytes = buildQueryWithDnssec(0x2222, "valid." + ZONE_NAME, RRCode.A);
@@ -225,24 +204,6 @@ public class StrictDnssecModeTest {
         assertTrue(result.length > 0);
     }
 
-    @Test
-    public void runtimeConfigNullDoesNotCauseCrash() throws Exception {
-        final Field field = JDNSS.class.getDeclaredField("currentRuntimeConfig");
-        field.setAccessible(true);
-        field.set(null, null);
-
-        zone.setDnssecEnabled(true);
-        zone.add("www." + ZONE_NAME, new ARR("www." + ZONE_NAME, 300, "192.0.2.1"));
-
-        byte[] queryBytes = buildQueryWithDnssec(0x3333, "www." + ZONE_NAME, RRCode.A);
-        Query wwwQuery = Query.parse(queryBytes, "");
-
-        Response response = new Response(wwwQuery, true);
-        byte[] result = response.getBytes();
-
-        assertNotNull(result);
-        assertFalse("Null config - should not return SERVFAIL", isServfail(result));
-    }
 
     private boolean isServfail(final byte[] response) {
         if (response.length < 4) {

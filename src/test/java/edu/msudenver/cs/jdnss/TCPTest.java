@@ -26,17 +26,17 @@ public class TCPTest {
     // Some tests turn on "answer once and exit".  Each test starts with it
     // off and puts it back afterwards: a listener left in that mode calls
     // System.exit and ends the whole test run.
-    private Object originalOnce;
+    private ServerSettings originalSettings;
 
     @Before
     public void startWithOnceOff() throws Exception {
-        originalOnce = getJargField("once");
-        setJargField("once", false);
+        originalSettings = JDNSS.settings();
+        TestSettings.use(args -> args.once = false);
     }
 
     @After
     public void restoreOnce() throws Exception {
-        setJargField("once", originalOnce);
+        JDNSS.useSettings(originalSettings);
     }
 
     private static class TestTCP extends TCP {
@@ -67,7 +67,7 @@ public class TCPTest {
 
     @Test
     public void runReturnsWhenAcceptThrowsIOException() throws Exception {
-        setJargField("once", false);
+        TestSettings.use(args -> args.once = false);
 
         ServerSocket serverSocket = mock(ServerSocket.class);
         when(serverSocket.accept()).thenThrow(new IOException("accept-failed"));
@@ -81,7 +81,7 @@ public class TCPTest {
 
     @Test
     public void runInOnceModeSubmitsTaskAndExits() throws Exception {
-        setJargField("once", true);
+        TestSettings.use(args -> args.once = true);
 
         ServerSocket serverSocket = mock(ServerSocket.class);
         Socket socket = mock(Socket.class);
@@ -131,7 +131,7 @@ public class TCPTest {
 
     @Test(timeout = 5000) // only turns a hang into a failure
     public void shutdownStopsTheAcceptLoop() throws Exception {
-        setJargField("once", false);
+        TestSettings.use(args -> args.once = false);
         TCP tcp = TCP.listen(loopbackParts(0));
         tcp.start();
 
@@ -139,17 +139,5 @@ public class TCPTest {
         tcp.join();
 
         Assert.assertFalse(tcp.isAlive());
-    }
-
-    private static Object getJargField(final String fieldName) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return field.get(JDNSS.jargs);
-    }
-
-    private static void setJargField(final String fieldName, final Object value) throws Exception {
-        Field field = jdnssArgs.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(JDNSS.jargs, value);
     }
 }

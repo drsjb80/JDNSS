@@ -51,7 +51,7 @@ public class HTTPS {
         try {
             InetSocketAddress address = new InetSocketAddress(InetAddress.getByName(binding.getHost()), port);
 
-            HttpsServer httpsServer = HttpsServer.create(address, JDNSS.jargs.backlog);
+            HttpsServer httpsServer = HttpsServer.create(address, JDNSS.settings().backlog());
             setSSLParameters(httpsServer);
             httpsServer.createContext("/dns-query", new MyHandler());
             httpsServer.setExecutor(null);
@@ -601,15 +601,16 @@ public class HTTPS {
     }
 
     public SSLContext getSslContext() throws Exception {
-        assert JDNSS.jargs.keystoreFile != null;
-        assert JDNSS.jargs.keystorePassword!= null;
+        final ServerSettings settings = JDNSS.settings();
+        assert settings.keystoreFile() != null;
+        assert settings.keystorePassword().value() != null;
 
         SSLContext sslContext = SSLContext.getInstance("TLS");
 
-        char[] password = JDNSS.jargs.keystorePassword.toCharArray();
+        char[] password = settings.keystorePassword().value().toCharArray();
         KeyStore ks = KeyStore.getInstance("JKS");
 
-        try (FileInputStream fis = new FileInputStream(JDNSS.jargs.keystoreFile)) {
+        try (FileInputStream fis = new FileInputStream(settings.keystoreFile())) {
             ks.load(fis, password);
         }
 

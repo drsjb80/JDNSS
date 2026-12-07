@@ -75,7 +75,7 @@ class UDP extends Thread
     }
 
     private static ExecutorService fixedSizePool() {
-        int threadPoolSize = JDNSS.jargs.getThreads();
+        int threadPoolSize = JDNSS.settings().threads();
         return Executors.newFixedThreadPool(threadPoolSize);
     }
 
@@ -145,7 +145,7 @@ class UDP extends Thread
 
             // if we're only supposed to answer once, and we're the first,
             // bring everything down with us.
-            if (JDNSS.jargs.isOnce()) {
+            if (JDNSS.settings().once()) {
                 waitForCompletion(f);
                 /*
                 try 

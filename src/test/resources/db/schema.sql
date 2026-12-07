@@ -17,7 +17,7 @@ CREATE TABLE records (
     type      VARCHAR(10) NOT NULL,   -- the type's name: A, MX, SOA
     content   VARCHAR(65535) NOT NULL,
     ttl       INTEGER,                -- NULL: use the SOA's minimum
-    prio      INTEGER                 -- an MX record's preference
+    prio      INTEGER                 -- an MX preference or SRV priority
 );
 
 CREATE INDEX records_lookup ON records (domain_id, name, type);

@@ -169,6 +169,49 @@ public class HTTPSTest {
         verify(exchange, never()).getResponseBody();
     }
 
+    // RFC 8484 runs over HTTP, which has no UDP size limit, so a DoH
+    // answer is never truncated: 60 A records (about 1 KB) must all come
+    // back, without TC, to a query that offers no EDNS buffer size.
+
+    @Test
+    public void postAnswerTooBigForUdpIsNotTruncated() throws Exception {
+        assertWholeAnswer(binaryAnswerToBigZone(baseExchange("POST", new URI("/dns-query"),
+                new ByteArrayInputStream(buildQueryPacket()))));
+    }
+
+    @Test
+    public void getAnswerTooBigForUdpIsNotTruncated() throws Exception {
+        String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(buildQueryPacket());
+        assertWholeAnswer(binaryAnswerToBigZone(baseExchange("GET",
+                new URI("/dns-query?dns=" + encoded), new ByteArrayInputStream(new byte[0]))));
+    }
+
+    private static final int BIG_ANSWER_COUNT = 60;
+
+    private byte[] binaryAnswerToBigZone(final HttpExchange exchange) throws Exception {
+        BindZone zone = createZone("test.com");
+        for (int i = 3; i < 3 + BIG_ANSWER_COUNT - 1; i++) {
+            zone.add("test.com", new ARR("test.com", 3600, "192.168.1." + i));
+        }
+        Map<String, Zone> liveZones = liveZones();
+        liveZones.clear();
+        liveZones.put("test.com", zone);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        when(exchange.getResponseBody()).thenReturn(out);
+        new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false).createHandler().handle(exchange);
+
+        verify(exchange).sendResponseHeaders(eq(200), anyLong());
+        return out.toByteArray();
+    }
+
+    private static void assertWholeAnswer(final byte[] response) {
+        Assert.assertTrue("longer than UDP allows", response.length > 512);
+        Assert.assertEquals("TC is clear", 0, response[2] & 0x02);
+        Assert.assertEquals("every record answered", BIG_ANSWER_COUNT,
+                Utils.addThem(response[6], response[7]));
+    }
+
     // A request the client got wrong is a 400; 500 is kept for our faults.
 
     @Test
@@ -293,36 +336,6 @@ public class HTTPSTest {
         byte[] response = out.toByteArray();
         Assert.assertTrue("Response should not be empty", response.length > 0);
         Assert.assertTrue("Response should contain valid DNS header", response.length >= 12);
-    }
-
-    @Test
-    public void binaryResponseRespectsTruncationLimitForUdp() throws Exception {
-        Map<String, Zone> liveZones = liveZones();
-        liveZones.clear();
-        BindZone zone = new BindZone("example.com");
-        zone.add("example.com",
-                new SOARR("example.com", "ns1.example.com", "hostmaster.example.com",
-                        1, 7200, 3600, 1209600, 3600, 3600));
-
-        for (int i = 0; i < 20; i++) {
-            zone.add("example.com", new ARR("host" + i + ".example.com", 3600, "192.168.1." + i));
-        }
-        liveZones.put("example.com", zone);
-
-        HTTPS https = new HTTPS(new String[] {"HTTPS", "127.0.0.1", "0"}, false);
-        HttpHandler handler = https.createHandler();
-
-        byte[] largeQuery = buildQueryPacketForName("example.com");
-        String encoded = Base64.getEncoder().encodeToString(largeQuery);
-        HttpExchange exchange = baseExchange("GET", new URI("/dns-query?dns=" + encoded),
-                new ByteArrayInputStream(new byte[0]));
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        when(exchange.getResponseBody()).thenReturn(out);
-
-        handler.handle(exchange);
-
-        byte[] response = out.toByteArray();
-        Assert.assertTrue("Response should have valid DNS header", response.length >= 12);
     }
 
     @Test
@@ -480,36 +493,5 @@ public class HTTPSTest {
                 (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00,
                 (byte) 0x00, (byte) 0x00, (byte) 0x00, (byte) 0x00
         };
-    }
-
-    private static byte[] buildQueryPacketForName(final String name) {
-        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(512);
-        buffer.put((byte) 0x12);
-        buffer.put((byte) 0x34);
-        buffer.put((byte) 0x01);
-        buffer.put((byte) 0x20);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x01);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x00);
-
-        for (String label : name.split("\\.")) {
-            buffer.put((byte) label.length());
-            buffer.put(label.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-        }
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x01);
-        buffer.put((byte) 0x00);
-        buffer.put((byte) 0x01);
-
-        byte[] result = new byte[buffer.position()];
-        buffer.flip();
-        buffer.get(result);
-        return result;
     }
 }

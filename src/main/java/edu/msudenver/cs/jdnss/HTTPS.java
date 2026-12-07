@@ -186,7 +186,9 @@ public class HTTPS {
         }
 
         private RenderedResponse answer(final HttpExchange t, final DohRequest request) {
-            final byte[] answer = handler.handle(request.query(), clientAddress(t), !request.json());
+            // HTTP carries a reply of any size, so neither form is held to
+            // UDP's limit, and none is truncated (RFC 8484 section 5).
+            final byte[] answer = handler.handle(request.query(), clientAddress(t), false);
             if (request.json()) {
                 final String json = toJsonResponse(answer);
                 return new RenderedResponse(json.getBytes(StandardCharsets.UTF_8), JSON_CONTENT_TYPE);

@@ -172,12 +172,20 @@
                     <argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar --enable-native-access=ALL-UNNAMED -Xshare:off</argLine>
                 </configuration>
             </plugin>
-            <!-- Lint: mvn compile spotbugs:spotbugs (or spotbugs:check to fail
-                 on findings); the report is target/spotbugsXml.xml. -->
+            <!-- Lint: mvn verify fails on any SpotBugs finding, so none
+                 creep in.  The report is target/spotbugsXml.xml. -->
             <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>
                 <version>4.9.8.1</version>
+                <executions>
+                    <execution>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
         <resources>

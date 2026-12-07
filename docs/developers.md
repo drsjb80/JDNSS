@@ -12,17 +12,19 @@ nav_order: 7
 ## Building and unit tests
 
 ```sh
+mvn -B verify                  # everything CI runs: tests, coverage, SpotBugs
 mvn -B package                 # build and run the unit tests
 mvn -B test                    # just the unit tests
 ```
 
 Tests use JUnit 4 and are in `src/test/java`, one test class per class.
-The project aims for 90% line coverage, measured with JaCoCo. Static
-analysis is SpotBugs:
+The project aims for 90% line coverage, measured with JaCoCo; the report
+is `target/site/jacoco/index.html`. Static analysis is SpotBugs, and
+`mvn verify` fails on any finding.
 
-```sh
-mvn -B compile com.github.spotbugs:spotbugs-maven-plugin:spotbugs
-```
+A clean build prints only `[INFO]` lines, so a warning or an error always
+means something. A test that makes the server fail on purpose captures
+the error with `CapturedLog` and checks it, rather than printing it.
 
 Coding preferences (no setters, Yoda comparisons, small functions, and so
 on) are in [`CODE_PREFS.md`](https://github.com/drsjb80/JDNSS/blob/main/CODE_PREFS.md).

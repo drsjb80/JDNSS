@@ -10,9 +10,11 @@ import java.util.Map;
  * in the documentation.  It knows the types the record pages show.
  */
 final class DigFormat {
-    private static final Map<Integer, String> TYPE_NAMES = Map.of(
-            1, "A", 2, "NS", 5, "CNAME", 6, "SOA", 12, "PTR", 13, "HINFO", 15, "MX",
-            16, "TXT", 28, "AAAA", 33, "SRV");
+    private static final Map<Integer, String> TYPE_NAMES = Map.ofEntries(
+            Map.entry(1, "A"), Map.entry(2, "NS"), Map.entry(5, "CNAME"), Map.entry(6, "SOA"),
+            Map.entry(12, "PTR"), Map.entry(13, "HINFO"), Map.entry(15, "MX"),
+            Map.entry(16, "TXT"), Map.entry(28, "AAAA"), Map.entry(33, "SRV"),
+            Map.entry(52, "TLSA"), Map.entry(257, "CAA"));
     private static final int IPV6_GROUPS = 8;
 
     private DigFormat() {
@@ -48,6 +50,13 @@ final class DigFormat {
                 return soa(rdata);
             case "TXT": case "HINFO":
                 return strings(rdata);
+            case "CAA":
+                // flags, the tag as a bare word, then the value in quotes
+                return caa(rdata);
+            case "TLSA":
+                // usage, selector, matching type, then the data in hex
+                return (rdata[0] & 0xff) + " " + (rdata[1] & 0xff) + " " + (rdata[2] & 0xff) + " "
+                        + hex(rdata, 3);
             case "MX":
                 // preference, then the mail server's name
                 return u16(rdata, 0) + " " + nameAt(rdata, 2);
@@ -92,6 +101,25 @@ final class DigFormat {
             }
             text.append('"');
             at += 1 + length;
+        }
+        return text.toString();
+    }
+
+    private static String caa(final byte[] rdata) {
+        int tagLength = rdata[1] & 0xff;
+        String tag = new String(rdata, 2, tagLength, java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] value = java.util.Arrays.copyOfRange(rdata, 2 + tagLength, rdata.length);
+        // The value has no length byte of its own; quote it as one string.
+        byte[] asString = new byte[value.length + 1];
+        asString[0] = (byte) value.length;
+        System.arraycopy(value, 0, asString, 1, value.length);
+        return (rdata[0] & 0xff) + " " + tag + " " + strings(asString);
+    }
+
+    private static String hex(final byte[] rdata, final int from) {
+        StringBuilder text = new StringBuilder();
+        for (int i = from; i < rdata.length; i++) {
+            text.append(String.format("%02X", rdata[i] & 0xff));
         }
         return text.toString();
     }

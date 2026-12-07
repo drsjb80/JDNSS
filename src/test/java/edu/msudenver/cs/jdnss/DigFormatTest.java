@@ -45,6 +45,21 @@ public class DigFormatTest {
     }
 
     @Test
+    public void caaAndTlsaLookAsDigShowsThem() {
+        DnsMessage.WireRecord caa = new DnsMessage.WireRecord(
+                DnsNameCodec.convertString("example.com"), 257, 1, 3600,
+                new CAARR("example.com", 3600, 0, "issue", "letsencrypt.org").getBytes());
+        DnsMessage.WireRecord tlsa = new DnsMessage.WireRecord(
+                DnsNameCodec.convertString("_443._tcp.example.com"), 52, 1, 3600,
+                new TLSARR("_443._tcp.example.com", 3600, 3, 1, 1, "0c72ac70").getBytes());
+
+        Assert.assertEquals("example.com.\t3600\tIN\tCAA\t0 issue \"letsencrypt.org\"",
+                DigFormat.record(caa));
+        Assert.assertEquals("_443._tcp.example.com.\t3600\tIN\tTLSA\t3 1 1 0C72AC70",
+                DigFormat.record(tlsa));
+    }
+
+    @Test
     public void theRootIsADot() {
         Assert.assertEquals(".", DigFormat.name(new byte[] {0}));
     }

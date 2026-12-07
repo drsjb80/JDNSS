@@ -34,7 +34,7 @@ public class RecordExamplesTest {
             Map.entry("A", 1), Map.entry("NS", 2), Map.entry("CNAME", 5), Map.entry("SOA", 6),
             Map.entry("PTR", 12), Map.entry("HINFO", 13), Map.entry("MX", 15),
             Map.entry("TXT", 16), Map.entry("AAAA", 28), Map.entry("SRV", 33),
-            Map.entry("ANY", 255));
+            Map.entry("TLSA", 52), Map.entry("CAA", 257), Map.entry("ANY", 255));
     private static final int TYPE_OPT = 41;
 
     /** One "$ dig" block from a page: the question, and the lines shown after it. */
@@ -205,11 +205,22 @@ public class RecordExamplesTest {
         return lines;
     }
 
-    /** dig lines up columns with tabs; only the words matter. */
+    /**
+     * dig lines up columns with tabs, so only the words matter.  Some
+     * versions of dig also break long hex data, as in TLSA records, into
+     * pieces with spaces between, so those pieces are joined.
+     */
     private static List<String> normalized(final List<String> lines) {
         List<String> words = new ArrayList<>();
         for (String line : lines) {
-            words.add(String.join(" ", line.trim().split("\\s+")));
+            String[] parts = line.trim().split("\\s+");
+            int hexStarts = 7; // name TTL IN TLSA usage selector matching-type hex...
+            if (parts.length > hexStarts && "TLSA".equals(parts[3])) {
+                String hex = String.join("", Arrays.copyOfRange(parts, hexStarts, parts.length));
+                parts = Arrays.copyOf(parts, hexStarts + 1);
+                parts[hexStarts] = hex;
+            }
+            words.add(String.join(" ", parts));
         }
         return words;
     }
